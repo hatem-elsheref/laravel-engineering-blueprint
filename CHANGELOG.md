@@ -10,6 +10,9 @@ All notable changes to `best/laravel-engineering-blueprint`. The format follows 
 - Documentation site (English and Arabic) in `site/`, published with GitHub Pages.
 
 ### Fixed
+- Idempotency middleware: multipart requests now include form fields and uploaded files in the fingerprint (before, different uploads with one key could replay the first response); guests are scoped by session or IP and user agent instead of one shared `guest` bucket; `Set-Cookie` headers are no longer stored and replayed; streamed and file responses are not stored.
+- `make:crud`: rule strings are written as properly escaped PHP (a quote or `\\` in a schema `regex` no longer breaks or changes the generated rule); custom rule classes (`rules:` in a schema) are generated as `new \App\Rules\X()` objects instead of quoted strings; a regex that already escapes `/` is no longer escaped twice.
+- Schema enums: cases that do not map to a valid PHP case name (`1st`), map to the same name (`in-progress` and `in_progress`), or are listed twice are rejected with a clear message.
 - README showed version 0.8.0; the language order, downgrade, `setting:set` value and docs examples (features, settings, tenant domains, upgrade steps) now match the code.
 
 ## [1.0.0] - 2026-11-03

@@ -178,7 +178,7 @@ final readonly class CrudField
         }
 
         if ($this->validationRegex !== null && in_array($this->kind(), ['string', 'text'], true)) {
-            $rules[] = 'regex:/'.str_replace('/', '\\/', $this->validationRegex).'/';
+            $rules[] = 'regex:/'.self::escapeRegexDelimiter($this->validationRegex).'/';
         }
 
         if ($this->columnUnique && $table !== '') {
@@ -192,6 +192,29 @@ final readonly class CrudField
         }
 
         return $rules;
+    }
+
+    /**
+     * Escapes "/" for use between regex delimiters, leaving ones the author already escaped (\/) alone.
+     */
+    private static function escapeRegexDelimiter(string $regex): string
+    {
+        $out = '';
+        $escaped = false;
+
+        foreach (str_split($regex) as $char) {
+            if ($escaped) {
+                $out .= $char;
+                $escaped = false;
+            } elseif ($char === '\\') {
+                $out .= $char;
+                $escaped = true;
+            } else {
+                $out .= $char === '/' ? '\\/' : $char;
+            }
+        }
+
+        return $out;
     }
 
     private function defaultStringMax(): int

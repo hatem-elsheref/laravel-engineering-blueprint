@@ -63,3 +63,18 @@ it('applies collection cast override', function (): void {
 
     expect($field->castLine())->toBe("'tags' => 'collection'");
 });
+
+it('escapes an unescaped slash in a regex and leaves an escaped one alone', function (): void {
+    $make = fn (string $regex) => new CrudField(
+        property: 'code',
+        column: 'code',
+        type: 'string',
+        nullable: false,
+        import: null,
+        validationRegex: $regex,
+    );
+
+    expect($make('^a/b$')->rules())->toContain('regex:/^a\/b$/')
+        ->and($make('^a\/b$')->rules())->toContain('regex:/^a\/b$/')
+        ->and($make('^a\\\\/b$')->rules())->toContain('regex:/^a\\\\\/b$/');
+});

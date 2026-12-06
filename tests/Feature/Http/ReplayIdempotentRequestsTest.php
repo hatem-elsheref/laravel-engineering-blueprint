@@ -56,3 +56,17 @@ it('holds an exclusive cache lock while the route runs', function (): void {
 
     $this->postJson('/leb-idempotent-lock-probe', [], ['Idempotency-Key' => 'lock-probe'])->assertOk();
 });
+
+it('does not replay cookies from the first response', function (): void {
+    Route::middleware(['api', ReplayIdempotentRequests::class])->post('/leb-idempotent-cookie-probe', function () {
+        return response()->json(['ok' => true])->cookie('leb_probe', 'first');
+    });
+
+    $headers = ['Idempotency-Key' => 'cookie-probe'];
+
+    $first = $this->postJson('/leb-idempotent-cookie-probe', ['amount' => 1], $headers)->assertOk();
+    $second = $this->postJson('/leb-idempotent-cookie-probe', ['amount' => 1], $headers)->assertOk();
+
+    expect($first->headers->getCookies())->not->toBeEmpty()
+        ->and($second->headers->getCookies())->toBeEmpty();
+});

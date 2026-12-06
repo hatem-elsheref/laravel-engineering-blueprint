@@ -13,13 +13,13 @@ Duplicate work causes double charges, duplicate rows, and inconsistent inventory
 For operations where **retrying the same request must not repeat the effect** (payments, transfers, external webhooks):
 
 - Client sends **`Idempotency-Key`** (or app-defined header) stable per logical operation.
-- Server scopes the key to **user + tenant + route** (or operation name).
+- Server scopes the key to **user + tenant + route** (or operation name). Guests are scoped by session, or by IP address and user agent when there is no session.
 - Store key → result (or reference) with **TTL** and cleanup.
 - On replay with the **same payload** (body + query string), return the stored result.
 - On replay with a **different payload**, reject with **409 Conflict** — enforced by `ReplayIdempotentRequests`.
 - Use **transactions + unique constraints** on `(tenant_id, idempotency_key)` as a second line of defense for financial writes.
 
-**Shipped (optional):** `Best\Blueprint\Http\Middleware\ReplayIdempotentRequests`, router alias **`idempotent`**. Config: `blueprint.idempotency.header`, `blueprint.idempotency.ttl`, `lock_seconds`, `wait_seconds`. Storage key = tenant + user + route + client key; stored entry includes a **fingerprint** (body + sorted query). While the first request runs, an **exclusive cache lock** prevents duplicate execution; the second waiter replays or gets 409. Requires a cache store that supports locks (**redis** recommended in production; `array` does not). Replays **2xx/3xx** only — apply on selected routes, not on every CRUD `POST`.
+**Shipped (optional):** `Best\Blueprint\Http\Middleware\ReplayIdempotentRequests`, router alias **`idempotent`**. Config: `blueprint.idempotency.header`, `blueprint.idempotency.ttl`, `lock_seconds`, `wait_seconds`. Storage key = tenant + user + route + client key; stored entry includes a **fingerprint** (body + sorted query; for `multipart/form-data` also the form fields and each uploaded file's name, size and SHA-256). While the first request runs, an **exclusive cache lock** prevents duplicate execution; the second waiter replays or gets 409. Requires a cache store that supports locks (**redis** recommended in production; `array` does not). Replays **2xx/3xx** only, without `Set-Cookie` headers, and never streamed or file responses — apply on selected routes, not on every CRUD `POST`.
 
 ## 3. Database uniqueness
 
