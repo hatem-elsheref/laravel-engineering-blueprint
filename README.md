@@ -6,10 +6,11 @@
 2. **Laravel Toolkit** — package `best/laravel-engineering-blueprint`: modular monolith, `make:*` generators, features, settings, tenancy profiles.
 3. **AI Engineering Kit** — `kit/` + `bin/leb-install` for Cursor, Codex, Claude, Antigravity, Gemini.
 
-See [`docs/PRODUCT.md`](docs/PRODUCT.md), [`docs/ENGINEERING-AUDIT.md`](docs/ENGINEERING-AUDIT.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) for product model, audit findings, and remaining priorities (API envelope, idempotency middleware, schema P2 relations).
+See [`docs/PRODUCT.md`](docs/PRODUCT.md), [`docs/ENGINEERING-AUDIT.md`](docs/ENGINEERING-AUDIT.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) for product model, audit findings, and remaining priorities (cursor pagination, tenancy and generated-code regression tests, stub matrix coverage).
 
 - PHP 8.3+, Laravel 12 and 13
-- Version 1.0.0
+- Version 1.0.0 (latest tag); `main` also holds the changes listed under *Unreleased* in [CHANGELOG.md](CHANGELOG.md) (permissions, `make:service`)
+- Few dependencies by design: features, settings, DTOs, idempotency and module-boundary checks are built in; spatie/laravel-permission, stancl/tenancy and Sanctum are optional and only needed for the matching profile or flag
 - Design authority: [docs/PHASE-0.md](./docs/PHASE-0.md) (approved)
 
 ## Install
@@ -23,6 +24,8 @@ php artisan engineering:about
 Production-oriented config and CRUD flags: [docs/PRODUCTION-DEFAULTS.md](./docs/PRODUCTION-DEFAULTS.md).
 
 ## Start a new project
+
+`bin/new-app` and `bin/leb-install` live in the repository, not in the Composer package (they are `export-ignore`d). Clone this repository to use them, or use `composer require` + `engineering:install` inside an existing app.
 
 ```bash
 bin/new-app ~/Sites/shop --profile=saas --locales=en,ar
@@ -48,7 +51,7 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 | Command | Does |
 |---------|------|
 | `engineering:about` | Version and environment compatibility |
-| `engineering:architecture` `[--path=]` | Scan modules for cross-module import violations ([MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
+| `engineering:architecture` `[--path=]` | Scan modules for cross-module import violations (not available on the `basic` profile) ([MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
 | `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions]` | Set or change the project profile; `--permissions` sets up roles and permissions (needs spatie/laravel-permission) |
 | `make:module {name} [--api] [--web] [--central]` | Module with `Provider.php` and optional `routes/api.php`, `routes/web.php`; `--central` = platform module (tenant-saas) |
 | `make:dto {module} {name} [--fields=]` | Typed, immutable Data class |
@@ -114,6 +117,12 @@ Enable route auth via `blueprint.route_auth` / `route_auth_web`, `make:crud --au
 | `permission_guard` | Guard for permissions and roles (`web`); must be the User model's guard |
 | `tenant_seeder` | Seeder run by `tenant:create` (`Database\Seeders\TenantSeeder`) |
 | `tenant_domain` | Base tenant domain, env `BLUEPRINT_TENANT_DOMAIN`; tenants are `<name>.<base>` |
+| `schema_paths` | Folders searched for `make:crud --schema=` files (`['schemas']`) |
+| `route_auth`, `route_auth_web` | `"sanctum"` / `"auth"` adds auth middleware to generated API / web routes (`null` = none) |
+| `api_envelope` | `true` makes `make:crud --api` use the `{ data, meta }` envelope (same as `--api-envelope`) |
+| `pagination` | `per_page` (15) and `max_per_page` (100) for generated index endpoints |
+| `idempotency` | `header`, `ttl`, `lock_seconds`, `wait_seconds` for the optional `idempotent` route middleware ([docs/IDEMPOTENCY.md](docs/IDEMPOTENCY.md)) |
+| `architecture` | Rules used by `engineering:architecture` ([docs/MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
 | `support.php`, `support.laravel` | Minimum supported versions |
 
 ## Customizing stubs
