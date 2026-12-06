@@ -22,7 +22,7 @@ it('writes a regex that contains a quote as valid PHP', function (): void {
         validationRegex: "^[a-z]+'s$",
     );
 
-    $rules = eval("return [\n".generatedRules([$field])."];");
+    $rules = eval("return [\n".generatedRules([$field]).'];');
 
     expect($rules['code'])->toContain("regex:/^[a-z]+'s$/");
 });
@@ -37,7 +37,7 @@ it('keeps a slash the schema author already escaped', function (): void {
         validationRegex: '^a\/b$',
     );
 
-    $rules = eval("return [\n".generatedRules([$field])."];");
+    $rules = eval("return [\n".generatedRules([$field]).'];');
 
     expect($rules['path'])->toContain('regex:/^a\/b$/');
 });
