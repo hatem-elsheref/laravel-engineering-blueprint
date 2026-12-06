@@ -123,3 +123,36 @@ it('rejects cast on non-array fields', function (): void {
         @unlink($path);
     }
 })->throws(SchemaException::class);
+
+function loadEnumSchema(array $cases): void
+{
+    config()->set('blueprint.profile', 'modular');
+
+    $path = sys_get_temp_dir().'/leb-schema-'.uniqid('', true).'.yaml';
+    $list = implode("\n", array_map(fn (string $case) => '      - "'.$case.'"', $cases));
+    file_put_contents($path, "fields:\n  - name: status\n    type: enum\n    cases:\n{$list}\n");
+
+    try {
+        (new EntitySchemaLoader)->load($path, 'Orders', 'Order', new Modules);
+    } finally {
+        @unlink($path);
+    }
+}
+
+it('accepts enum cases that map to valid PHP case names', function (): void {
+    loadEnumSchema(['pending', 'in-progress', 'done_ok']);
+
+    expect(true)->toBeTrue();
+});
+
+it('rejects an enum case that is not a valid PHP case name', function (): void {
+    loadEnumSchema(['1st', 'second']);
+})->throws(SchemaException::class, 'valid PHP case name');
+
+it('rejects enum cases that give the same PHP case name', function (): void {
+    loadEnumSchema(['in-progress', 'in_progress']);
+})->throws(SchemaException::class, 'already uses');
+
+it('rejects an enum case listed twice', function (): void {
+    loadEnumSchema(['paid', 'paid']);
+})->throws(SchemaException::class, 'listed twice');

@@ -485,13 +485,29 @@ final class EntitySchemaLoader
         }
 
         $caseStrings = [];
+        $caseLabels = [];
 
         foreach ($cases as $case) {
             if (! is_string($case) || $case === '') {
                 throw SchemaException::invalid("field {$column}: each enum case must be a non-empty string");
             }
 
+            $label = Str::studly($case);
+
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $label) !== 1) {
+                throw SchemaException::invalid("field {$column}: enum case \"{$case}\" does not give a valid PHP case name (\"{$label}\"); use letters, digits, - or _, and do not start with a digit");
+            }
+
+            if (in_array($case, $caseStrings, true)) {
+                throw SchemaException::invalid("field {$column}: enum case \"{$case}\" is listed twice");
+            }
+
+            if (in_array($label, $caseLabels, true)) {
+                throw SchemaException::invalid("field {$column}: enum case \"{$case}\" gives the PHP case name \"{$label}\", which another case already uses");
+            }
+
             $caseStrings[] = $case;
+            $caseLabels[] = $label;
         }
 
         $enumFqn = "{$moduleNamespace}\\Enums\\{$enumName}";

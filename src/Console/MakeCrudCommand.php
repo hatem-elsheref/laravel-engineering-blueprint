@@ -18,6 +18,7 @@ use Best\Blueprint\Support\GeneratedPolicy;
 use Best\Blueprint\Support\ModuleName;
 use Best\Blueprint\Support\Modules;
 use Best\Blueprint\Support\PestDetector;
+use Best\Blueprint\Support\PhpLiteral;
 use Best\Blueprint\Support\PhpNames;
 use Best\Blueprint\Support\PhpSource;
 use Best\Blueprint\Support\Profile;
@@ -865,7 +866,8 @@ class MakeCrudCommand extends Command
 
         foreach ($fields as $field) {
             foreach ([$field->column => $field->rules($forUpdate, $names->table, $names->parameter)] + $field->elementRules() as $key => $rules) {
-                $formatted = array_map(fn (string $rule) => str_starts_with($rule, 'Rule::') ? $rule : "'{$rule}'", $rules);
+                // Rule objects (Rule::unique(), new \App\Rules\X()) are code; everything else is a string rule.
+                $formatted = array_map(fn (string $rule) => str_starts_with($rule, 'Rule::') || str_starts_with($rule, 'new \\') ? $rule : PhpLiteral::singleQuoted($rule), $rules);
                 $lines .= str_repeat(' ', 12)."'{$key}' => [".implode(', ', $formatted)."],\n";
             }
         }

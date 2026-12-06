@@ -57,12 +57,19 @@ final class ReplayIdempotentRequests
 
                 $response = $next($request);
 
-                if ($response->isSuccessful() || $response->isRedirection()) {
+                // Streamed and file responses have no string body to store, so they are never replayed.
+                $body = $response->getContent();
+
+                if (($response->isSuccessful() || $response->isRedirection()) && is_string($body)) {
+                    $headers = $response->headers->all();
+                    // A replay must not hand out cookies (session, CSRF) that belonged to the first response.
+                    unset($headers['set-cookie']);
+
                     Cache::put($storageKey, [
                         'fingerprint' => $fingerprint,
                         'status' => $response->getStatusCode(),
-                        'body' => $response->getContent(),
-                        'headers' => $response->headers->all(),
+                        'body' => $body,
+                        'headers' => $headers,
                     ], $ttl);
                 }
 
