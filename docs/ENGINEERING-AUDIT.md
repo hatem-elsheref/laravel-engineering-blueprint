@@ -1,6 +1,6 @@
 # Engineering audit — Laravel Engineering Blueprint
 
-**Last audit:** 2026-11-04  
+**Last audit:** 2026-12-06  
 **Scope:** Full repository inspection (package, generators, stubs, tests, CI, kit, docs).  
 **Method:** Code and test review; not documentation-only.
 
@@ -54,10 +54,10 @@ LEB delivers a **coherent modular monolith toolkit** with deny-default policies,
 |----|---------|----------|--------|
 | M1 | API uses Laravel default JsonResource shape, not custom envelope | `ApiResponse`, `--api-envelope` | **Partial** — opt-in envelope; default remains JsonResource |
 | M2 | List queries hard-code `paginate(15)` | `ListPerPage` + `blueprint.pagination.*` | **Partial** — config + `?per_page=`; cursor style still open |
-| M3 | `engineering:architecture` unavailable on `basic` profile | `Modules::profileError()` | **Open** — document in README |
+| M3 | `engineering:architecture` unavailable on `basic` profile | `Modules::profileError()` | **Addressed** — README command table says so |
 | M4 | `rules.md` references `TESTING_RULES.md` (missing file) | grep | **Partial** — [TESTING.md](./TESTING.md) replaces for agents |
 | M5 | E2E modular profile uses `--permissions --owned`, not default deny path | `bin/e2e` | **Open** — intentional happy path |
-| M6 | QUALITY-ROADMAP says PHPStan covers `use` imports | CLI `engineering:architecture` does; PHPStan neon does not | **Open** — clarify in MODULE-BOUNDARIES |
+| M6 | QUALITY-ROADMAP says PHPStan covers `use` imports | CLI `engineering:architecture` does; PHPStan neon does not | **Addressed** — MODULE-BOUNDARIES states `use` imports are checked by `engineering:architecture` |
 
 ---
 
@@ -119,13 +119,39 @@ Backlog items that require **new Shared code** remain in [STANDARDS-BACKLOG.md](
 
 Full hardening plan (six workstreams, acceptance criteria): **[HARDENING.md](./HARDENING.md)**.
 
-1. **MySQL (or PostgreSQL) job in CI** for migrations, tenancy, and idempotency locks where SQLite differs.
-2. Optional **k6** idempotency load (beyond `composer test:stress` pcntl test).
-3. Remaining stub matrix rows without dedicated snapshots (see HARDENING §5).
+1. Optional **k6** idempotency load (beyond `composer test:stress` pcntl test).
+2. Remaining stub matrix rows without dedicated snapshots (see HARDENING §5).
+3. Open items from the 2026-12 review (section below).
 
 **Closed in §24 follow-up:** optional idempotency middleware; `route_auth_web` / web CRUD auth; schema v4 (filters, hidden/resource shaping, profiles); [PRODUCTION-DEFAULTS.md](./PRODUCTION-DEFAULTS.md); extra queued-job isolation test.
 
 ---
+
+## Review 2026-12 (code-level, three parallel reviews)
+
+Each fix below has a regression test that reproduces the defect.
+
+| ID | Sev. | Finding | Status |
+|----|------|---------|--------|
+| R12-1 | Critical | Nested CRUD: `show`/`update`/`destroy` crashed (TypeError, 500): un-typed `{order}` was passed into the child argument | **Addressed** — parent bound first; `NestedCrudEndToEndTest` |
+| R12-2 | Critical | Nested CRUD: parent FK read from the body (create under / move to any parent); no child-belongs-to-parent check | **Addressed** — FK merged from route in `prepareForValidation()`; `abort_unless(...->is($parent), 404)` |
+| R12-3 | High | `--owned` + `--nested-under` silently dropped the parent scope | **Addressed** — refused |
+| R12-4 | High | Idempotency key ignored path and method: reused key on `/orders/1/cancel` replayed for `/orders/2/cancel` | **Addressed** — method + path in storage key |
+| R12-5 | High | Schema strings pasted into PHP unvalidated (code injection; `enum: ../Models/X` path traversal; duplicate fields → unparsable PHP) | **Addressed** — identifier validation; `EntitySchemaIdentifiersTest` |
+| R12-6 | High | Composite primary key: generated update/delete hit every row sharing the first column | **Addressed** — `make:crud` refuses |
+| R12-7 | High | Enum file silently overwritten by another entity; rollback could delete a pre-existing file | **Addressed** — identical reuse / refuse; `FileWriter` restores replaced files |
+| R12-8 | Medium | `bin/leb-install` reported success after failed copies; overwrote edited `.mdc` and older `.bak`; installed into non-Laravel folders | **Addressed** |
+| R12-9 | Medium | Corrupt `lang/*.json` wiped by `make:crud --web` | **Addressed** |
+| R12-10 | Medium | `foreignId` `unique`/`default` chained after `constrained()` (ignored) | **Addressed** |
+| R12-11 | Low | `/locale/{x}` open redirect via Referer; `q=0` languages chosen; `feature` middleware without keys allowed all | **Addressed** |
+| R12-12 | Medium | `engineering:install --force` twice overwrote the user's backup | **Addressed** |
+| R12-13 | High | tenant-saas: `/locale/{code}` is registered without the `tenant` group, so on a tenant domain `ScopeSessionToDomain` sees a central request and answers 403 | **Addressed** — the route initializes tenancy on non-central domains (`InitializeTenancyOnTenantDomains`); unknown domains answer 404 |
+| R12-14 | Medium | `ScopeSessionToDomain` answers 403 forever for a session from another site (`SESSION_DOMAIN=.example.com`), even on the login page | **Addressed** — the session is flushed and migrated to a new id; TENANCY.md amended |
+| R12-15 | Medium | XHR/fetch from web pages uses `Accept-Language`, ignoring the visitor's chosen language in the session | **Addressed** — `SetLocale` reads the session choice first, then `Accept-Language` for API/JSON |
+| R12-16 | Low | `idempotent` before `auth:sanctum` resolves token users as guests; not in middleware priority | **Open** — document order or add priority |
+| R12-17 | Low | Octane: `CentralDomainsOnly` sets `URL::defaults` per request and never resets | **Open** |
+| R12-18 | Medium | Nested parent FK is always `foreignId` (bigint) even for uuid/ulid parents; `foreignId` fields have no `exists:` rule (500 instead of 422) | **Open** |
+| R12-19 | Medium | CI never installs the lowest allowed dependency versions (`--prefer-lowest`) | **Open** |
 
 ## Amendment log
 
@@ -135,3 +161,4 @@ Full hardening plan (six workstreams, acceptance criteria): **[HARDENING.md](./H
 | 2026-11-04 | Schema v3 (casts, defaults, hasMany); `ApiResponse` + `--api-envelope`; `--auth` / `route_auth`; CI e2e Laravel 12 |
 | 2026-11-04 | Schema v4; idempotency middleware; `route_auth_web`; production defaults doc; tenancy queue isolation test |
 | 2026-11-04 | Idempotency 409/lock/fingerprint; AUTHENTICATION.md; ListPerPage; [HARDENING.md](./HARDENING.md) phase doc |
+| 2026-12-06 | Code-level review: nested CRUD security and crash, idempotency path scoping, schema validation, composite PK refusal, installer/CI hardening (R12-1…R12-12); open items R12-13…R12-19 |

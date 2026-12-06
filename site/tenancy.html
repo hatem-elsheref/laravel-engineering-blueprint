@@ -112,7 +112,7 @@
                 <table>
                     <thead><tr><th scope="col">Area</th><th scope="col">Behaviour</th></tr></thead>
                     <tbody>
-                        <tr><td>Sessions</td><td>A web session belongs to the tenant (or the central app) where it started. The same cookie on another tenant or on the central domain gets 403, whatever the session driver.</td></tr>
+                        <tr><td>Sessions</td><td>A web session belongs to the tenant (or the central app) where it started. The same cookie on another tenant or on the central domain is emptied and replaced by a new session, whatever the session driver; the visitor signs in again there.</td></tr>
                         <tr><td>Queue</td><td>The <code>database</code> queue connection is pinned to the central connection (unless you set one), so workers find jobs dispatched inside a tenant.</td></tr>
                         <tr><td>Cache</td><td>Tenant cache isolation needs a store with tags. Set <code>CACHE_STORE=redis</code> (or <code>memcached</code>); the <code>database</code> and <code>file</code> stores fail inside tenants. The install command warns when the store has no tags.</td></tr>
                         <tr><td>Scheduler</td><td>Run tenant work with <code>php artisan tenants:run &lt;command&gt;</code>.</td></tr>

@@ -58,7 +58,7 @@
                 <table>
                     <thead><tr><th scope="col">الترتيب</th><th scope="col">طلبات <bdi>API</bdi> (<bdi>JSON</bdi> أو <code>/api/*</code>)</th><th scope="col">طلبات الويب</th></tr></thead>
                     <tbody>
-                        <tr><td>1</td><td>الترويسة <code>Accept-Language</code>، حسب قيمة الجودة</td><td>اختيار الزائر، المخزّن في الجلسة عبر <code>/locale/{locale}</code></td></tr>
+                        <tr><td>1</td><td>اختيار الزائر في الجلسة (إن وُجد)، ثم الترويسة <code>Accept-Language</code>، حسب قيمة الجودة</td><td>اختيار الزائر، المخزّن في الجلسة عبر <code>/locale/{locale}</code></td></tr>
                         <tr><td>2</td><td colspan="2">الإعداد <code>app.language</code> (في <bdi>saas</bdi> و<bdi>tenant-saas</bdi>، وفي <bdi>tenant-saas</bdi> داخل مستأجر فقط)</td></tr>
                         <tr><td>3</td><td colspan="2">اللغة الافتراضية للتطبيق (<code>app.locale</code>)</td></tr>
                     </tbody>

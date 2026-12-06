@@ -466,11 +466,11 @@
                 <table>
                     <thead><tr><th scope="col">Name</th><th scope="col">Registered</th><th scope="col">Effect</th></tr></thead>
                     <tbody>
-                        <tr><td><code>SetLocale</code></td><td>Appended to the <code>web</code> and <code>api</code> groups</td><td>API (<code>api/*</code> or JSON): <code>Accept-Language</code>. Web: the session choice. Then the <code>app.language</code> setting, then <code>app.locale</code>. Only values in <code>blueprint.locales</code> count.</td></tr>
+                        <tr><td><code>SetLocale</code></td><td>Appended to the <code>web</code> and <code>api</code> groups</td><td>The session choice first. API (<code>api/*</code> or JSON) without one: <code>Accept-Language</code>. Then the <code>app.language</code> setting, then <code>app.locale</code>. Only values in <code>blueprint.locales</code> count.</td></tr>
                         <tr><td><code>feature</code></td><td>Route middleware alias (<code>EnsureFeatureEnabled</code>)</td><td><code>feature:&lt;key&gt;[,&lt;key&gt;...]</code>: 403 <code>This feature is not enabled.</code> unless every listed feature is enabled</td></tr>
                         <tr><td><code>tenant</code></td><td>Group, tenant-saas only</td><td><code>InitializeTenancyByDomain</code>, <code>PreventAccessFromCentralDomains</code>; unknown tenant domains give 404</td></tr>
                         <tr><td><code>central</code></td><td>Group, tenant-saas only</td><td><code>CentralDomainsOnly</code>: 404 unless the host is in <code>tenancy.central_domains</code></td></tr>
-                        <tr><td><code>ScopeSessionToDomain</code></td><td>Appended to the <code>web</code> group, tenant-saas only</td><td>A session started on one tenant (or the central app) is refused elsewhere: 403 <code>This session belongs to another site.</code></td></tr>
+                        <tr><td><code>ScopeSessionToDomain</code></td><td>Appended to the <code>web</code> group, tenant-saas only</td><td>A session started on one tenant (or the central app) is emptied elsewhere and given a new id, so the visitor starts a fresh session there.</td></tr>
                     </tbody>
                 </table>
             </div>

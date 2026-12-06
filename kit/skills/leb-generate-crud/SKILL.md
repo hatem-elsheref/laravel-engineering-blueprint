@@ -23,10 +23,10 @@ Phase 0 is approved and the package `best/laravel-engineering-blueprint` does th
 | CRUD with permissions | `php artisan make:crud Orders Order --fields="..." --permissions` (needs `engineering:install --permissions`) |
 | CRUD with permissions, records owned by the user | `php artisan make:crud Orders Order --fields="..." --permissions --owned` |
 | CRUD from YAML schema (enums, FKs, indexes, field rules) | `php artisan make:crud Orders Order --schema=orders/order.yaml` (see `docs/SCHEMA-DSL.md`; not with `--fields`) |
-| Nested child API under a parent | `php artisan make:nested-crud Orders Order OrderLine --fields="sku:string,quantity:int"` or `make:crud ... --api --nested-under=Order` (`docs/NESTED-RESOURCES.md`) |
+| Nested child API under a parent | `php artisan make:nested-crud Orders Order OrderLine --fields="sku:string,quantity:int"` or `make:crud ... --api --nested-under=Order` (`docs/NESTED-RESOURCES.md`). The parent id comes from the URL; never add it to the request body or validated input. Not with `--owned` |
 | Demo policy (any signed-in user) | `make:crud ... --open-policy` — not for production |
 
-Schema v5+: `id: uuid|ulid`, `primaryKey.columns`, filters `in` / `between`, field `rules: [App\\Rules\\…]`, profiles e.g. `profile: transactional`.
+Schema v5+: `id: uuid|ulid`, filters `in` / `between`, field `rules: [App\\Rules\\…]`, profiles e.g. `profile: transactional`.
 
 Run `php artisan engineering:install --profile=modular` (or `saas`, `tenant-saas`) first if the project has no profile. Create the module with `make:module` before `make:crud`.
 
@@ -102,6 +102,6 @@ Implement or replace the policy (`--permissions` / `--open-policy`), run migrati
 
 - All user-facing text goes through `__()` with **English keys**: Blade `{{ __('Save') }}`, flash messages `__(':item created.', ['item' => __('Order')])`, API messages `abort(403, __('This feature is not enabled.'))`. Never hard-code display text in another language and never build sentences by concatenating strings.
 - Translations live in `lang/<locale>.json` (e.g. `lang/ar.json`). The package ships Arabic for its own strings; `make:crud --web` adds the entity and field names for every language in `blueprint.locales` (value = English, to be translated).
-- Configure the languages in `config/blueprint.php`: `'locales' => ['en', 'ar']`. The request language is picked automatically: API → `Accept-Language`; web → the visitor's choice (`route('blueprint.locale', 'ar')`); then the `app.language` setting; then the app default.
+- Configure the languages in `config/blueprint.php`: `'locales' => ['en', 'ar']`. The request language is picked automatically: the visitor's choice (`route('blueprint.locale', 'ar')`, kept in the session, also for JSON calls from those pages); else API → `Accept-Language`; then the `app.language` setting; then the app default.
 - Right-to-left (`ar`, `fa`, `he`, `ur`, see `blueprint.rtl_locales`) is handled by the layout (`<html lang dir>`). Use logical CSS (`margin-inline-start`, not `margin-left`) in custom pages.
 - Laravel's own validation messages: `php artisan lang:publish` and add `lang/ar/validation.php` (or a translation package).

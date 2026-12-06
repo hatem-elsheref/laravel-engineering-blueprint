@@ -85,6 +85,7 @@ profile_modular() {
   run "$app" php artisan make:crud Shop Product --api --web --permissions --owned "--fields=$FIELDS" || return 1
   run "$app" php artisan make:module Billing --api || return 1
   run "$app" php artisan make:crud Billing Invoice --api --api-envelope --open-policy --fields=title:string || return 1
+  run "$app" php artisan make:nested-crud Billing Invoice InvoiceLine --open-policy --api-envelope --fields=sku:string,quantity:int || return 1
   run "$app" php artisan make:dto Shop ProductSummary --fields=name:string || return 1
   run "$app" php artisan make:action Shop PublishProduct --transaction || return 1
   run "$app" php artisan migrate --force || return 1
@@ -132,6 +133,7 @@ profile_tenant_saas() {
   run "$app" php artisan make:crud Shop Product --api --web --feature=orders --permissions --owned "--fields=$FIELDS" || return 1
   run "$app" php artisan make:module Admin --api --web --central || return 1
   run "$app" php artisan make:crud Admin Plan --api --web --permissions --fields=title:string || return 1
+  run "$app" php artisan make:nested-crud Admin Plan PlanPrice --permissions --fields=amount:int || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan tenants:migrate || return 1
   run "$app" php artisan permissions:sync || return 1

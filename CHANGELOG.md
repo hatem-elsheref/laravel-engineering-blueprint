@@ -9,7 +9,34 @@ All notable changes to `best/laravel-engineering-blueprint`. The format follows 
 - **Permissions** (optional, `spatie/laravel-permission`): `engineering:install --permissions`, definitions classes (`Permissions`, `CentralPermissions` in tenant-saas), `permissions:sync` (`--prune`, `--tenant`, `--central`), built-in super-admin, `make:crud --permissions` (policy checks named permissions, generated tests) and `--owned` (per-user records, `<group>.any`), `InteractsWithPermissions` test helper, per-tenant permission cache. See `docs/PERMISSIONS.md`.
 - Documentation site (English and Arabic) in `site/`, published with GitHub Pages.
 
+### Security
+- **Nested CRUD (`make:nested-crud`, `--nested-under`)**: the parent key now comes from the route, never from the request body, so a client can no longer create a child under another parent or move it (mass assignment). `show`, `update` and `destroy` bind the parent and return 404 for a child of another parent. Before, `show`/`update`/`destroy` also failed with a `TypeError` (500), because the un-typed parent parameter was passed into the child argument. Re-generate nested CRUDs made with an earlier version, or apply the same three changes by hand (see `docs/NESTED-RESOURCES.md`).
+- **Idempotency**: the storage key now includes the HTTP method and the request path. Before, one `Idempotency-Key` reused on two records of the same named route (`/orders/1/cancel`, `/orders/2/cancel`) replayed the first record's response for the second, which was never processed. Keys stored before upgrading no longer match (a retry in flight during the deploy runs once more).
+- **Schema DSL**: every schema value that is written into generated PHP or SQL is validated (field names, `references`, `onDelete`, filter query names, relation and scope names, `foreignKey`, index columns, enum and model class names). Before, a crafted schema could inject PHP into generated files, and an `enum:` such as `../Models/Order` could overwrite files outside `Enums/`.
+- `/locale/{code}` only redirects back to the same host; a `Referer` from another site goes to `/` (open redirect).
+
+### Changed
+- `make:crud` refuses composite primary keys (`primaryKey.columns`): Eloquent updates and deletes by one column, so the generated actions changed every row sharing the first column. Use `id` plus `unique: [[…]]`.
+- `make:crud --owned` with `--nested-under` is refused (the owner scope would silently drop the parent scope).
+- `make:crud` reuses an existing enum file with identical cases and refuses to overwrite one with different cases.
+- The `feature` route middleware without a key throws instead of letting every request through.
+- `bin/leb-install` refuses a target without an `artisan` file (`--force` to override), never overwrites an edited Cursor rule or an older `.bak` (timestamped backups), stops on the first failed copy instead of reporting success, and prints `--dry-run` actions as it goes.
+- `engineering:install --force` keeps an existing `config/blueprint.php.bak` and writes a timestamped backup instead.
+- CI: read-only token, concurrency group, Composer download cache, no duplicate stress run.
+
 ### Fixed
+- Generated factories use `Parent::factory()` for a constrained foreign key whose model exists (before: a random id from 1 to 100, which broke the foreign key constraint in the generated tests).
+- Nested CRUD generated tests: the validation test no longer expects an error on the parent key (it comes from the route).
+- Schema `foreignId` with `unique: true` or `default:` now creates the unique index and default (modifiers were chained after `constrained()` and ignored).
+- Schema string and JSON defaults, enum values and scope literals keep double quotes as written (`addslashes` turned `"` into `\"`).
+- Schema `foreignId` and `hasMany` related models use the configured module namespace (`blueprint.module_path`), not always `App\Modules`.
+- `make:crud --web` no longer wipes a `lang/<locale>.json` that is not valid JSON; it warns and leaves the file alone.
+- If writing generated files fails, files that already existed are restored instead of deleted.
+- `Accept-Language` entries with `q=0` are treated as "not acceptable".
+- tenant-saas: `/locale/{code}` on a tenant domain switched nothing and answered 403 (it ran as a central request); it now runs inside the tenant, and an unknown domain gets 404.
+- tenant-saas: a session cookie from another tenant (or the central app) no longer locks the visitor out with a permanent 403; the session is emptied and given a new id, so they can sign in again.
+- The language picked with `/locale/{code}` now applies to JSON and XHR calls from the same pages; `Accept-Language` is used only when the session has no choice.
+- Idempotency tests no longer reuse a stale file cache between runs.
 - Idempotency middleware: multipart requests now include form fields and uploaded files in the fingerprint (before, different uploads with one key could replay the first response); guests are scoped by session or IP and user agent instead of one shared `guest` bucket; `Set-Cookie` headers are no longer stored and replayed; streamed and file responses are not stored.
 - `make:crud`: rule strings are written as properly escaped PHP (a quote or `\\` in a schema `regex` no longer breaks or changes the generated rule); custom rule classes (`rules:` in a schema) are generated as `new \App\Rules\X()` objects instead of quoted strings; a regex that already escapes `/` is no longer escaped twice.
 - Schema enums: cases that do not map to a valid PHP case name (`1st`), map to the same name (`in-progress` and `in_progress`), or are listed twice are rejected with a clear message.

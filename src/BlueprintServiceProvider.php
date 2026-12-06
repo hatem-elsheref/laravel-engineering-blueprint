@@ -182,7 +182,7 @@ class BlueprintServiceProvider extends ServiceProvider
 
         $kernel = $this->app->make(Kernel::class);
 
-        foreach ([InitializeTenancyByDomain::class, PreventAccessFromCentralDomains::class] as $middleware) {
+        foreach ([InitializeTenancyByDomain::class, Http\Middleware\InitializeTenancyOnTenantDomains::class, PreventAccessFromCentralDomains::class] as $middleware) {
             $kernel->prependToMiddlewarePriority($middleware);
         }
     }

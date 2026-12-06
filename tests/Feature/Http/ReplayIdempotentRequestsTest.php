@@ -3,11 +3,14 @@
 use Best\Blueprint\Http\Idempotency\IdempotencyKey;
 use Best\Blueprint\Http\Middleware\ReplayIdempotentRequests;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
     config()->set('cache.default', 'file');
     config()->set('cache.stores.file.path', storage_path('framework/cache/idempotency-test'));
+    // A file store outlives the test run; stale entries would replay a previous run's responses.
+    File::deleteDirectory(storage_path('framework/cache/idempotency-test'));
 
     Route::middleware(['api', ReplayIdempotentRequests::class])->post('/leb-idempotent-probe', function () {
         static $hits = 0;
@@ -15,6 +18,10 @@ beforeEach(function (): void {
 
         return response()->json(['hits' => $hits]);
     });
+});
+
+afterEach(function (): void {
+    File::deleteDirectory(storage_path('framework/cache/idempotency-test'));
 });
 
 it('replays the stored response when the idempotency key and payload match', function (): void {

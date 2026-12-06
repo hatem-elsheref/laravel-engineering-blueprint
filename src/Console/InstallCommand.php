@@ -142,8 +142,11 @@ class InstallCommand extends Command
 
         if (! $exists || $this->option('force')) {
             if ($exists) {
-                copy($path, $path.'.bak');
-                $this->line('backed up config/blueprint.php to config/blueprint.php.bak');
+                // Never overwrite an earlier backup: a second --force would otherwise replace the user's
+                // customised config with the stock one from the first run.
+                $backup = file_exists($path.'.bak') ? $path.'.bak.'.date('YmdHis') : $path.'.bak';
+                copy($path, $backup);
+                $this->line('backed up config/blueprint.php to config/'.basename($backup));
             }
 
             $writer->publish($path);

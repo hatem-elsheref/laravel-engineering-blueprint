@@ -17,6 +17,8 @@ Phase 0 is **approved** and implemented in package **`best/laravel-engineering-b
 | Schema-first CRUD | [docs/SCHEMA-DSL.md](docs/SCHEMA-DSL.md) · [docs/GENERATOR-ROADMAP.md](docs/GENERATOR-ROADMAP.md) |
 | Agent loop | [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md) |
 
+> **Historical command names:** the design sections further down use `php artisan make:module-crud`. That command was never shipped; the real generator is **`php artisan make:crud`** (and `make:nested-crud` for child APIs). Use the commands below.
+
 ### Generate code (never hand-copy stubs)
 
 ```bash

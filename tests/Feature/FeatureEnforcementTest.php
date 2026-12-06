@@ -23,6 +23,14 @@ beforeEach(function () {
     });
 });
 
+it('refuses a feature middleware without keys instead of letting every request through', function () {
+    Route::middleware('feature')->get('/no-keys', fn () => 'open');
+
+    $this->withoutExceptionHandling();
+
+    expect(fn () => $this->get('/no-keys'))->toThrow(InvalidArgumentException::class, 'at least one key');
+});
+
 it('blocks routes of disabled features', function () {
     $this->get('/reports')->assertForbidden();
 

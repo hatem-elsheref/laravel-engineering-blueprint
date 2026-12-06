@@ -44,7 +44,7 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 | `saas` | `modular` + features and settings in the app database |
 | `tenant-saas` | `saas` + stancl/tenancy (`composer require stancl/tenancy:^3.10`), one database per tenant, features and settings in each tenant database |
 
-`engineering:install` is safe to re-run. Moving to a profile with fewer capabilities asks for confirmation (non-interactive runs need `--allow-downgrade`, and `--force` also allows it); it warns about modules the change breaks. `--force` overwrites `config/blueprint.php` (the old file is backed up to `config/blueprint.php.bak`).
+`engineering:install` is safe to re-run. Moving to a profile with fewer capabilities asks for confirmation (non-interactive runs need `--allow-downgrade`, and `--force` also allows it); it warns about modules the change breaks. `--force` overwrites `config/blueprint.php` (the old file is backed up to `config/blueprint.php.bak`; an existing backup is kept and the new one gets a timestamp suffix).
 
 ## Commands
 
@@ -52,13 +52,13 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 |---------|------|
 | `engineering:about` | Version and environment compatibility |
 | `engineering:architecture` `[--path=]` | Scan modules for cross-module import violations (not available on the `basic` profile) ([MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
-| `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions]` | Set or change the project profile; `--permissions` sets up roles and permissions (needs spatie/laravel-permission) |
+| `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions] [--secure]` | Set or change the project profile; `--permissions` sets up roles and permissions (needs spatie/laravel-permission); `--secure` turns on route auth for generated CRUD ([AUTHENTICATION.md](docs/AUTHENTICATION.md)) |
 | `make:module {name} [--api] [--web] [--central]` | Module with `Provider.php` and optional `routes/api.php`, `routes/web.php`; `--central` = platform module (tenant-saas) |
 | `make:dto {module} {name} [--fields=]` | Typed, immutable Data class |
 | `make:action {module} {name} [--data=] [--transaction]` | Action (one business operation) |
 | `make:service {module} {name} [--data=]` | Service (shared business capability across Actions) |
-| `make:crud {module} {entity} … [--nested-under=Parent]` | Full CRUD; `--schema=` YAML (see `docs/SCHEMA-DSL.md`); nested API: `make:nested-crud` / `--nested-under` |
-| `make:nested-crud {module} {parent} {entity} …` | Child JSON API under a parent (`docs/NESTED-RESOURCES.md`) |
+| `make:crud {module} {entity} [--api] [--web] [--fields=\|--schema=] [--feature=] [--permissions [--owned]] [--open-policy] [--auth=] [--api-envelope] [--nested-under=Parent]` | Full CRUD; `--schema=` YAML (see `docs/SCHEMA-DSL.md`); policies deny everything until you choose `--permissions`, `--open-policy` (demo) or write the policy |
+| `make:nested-crud {module} {parent} {entity} [--fields=\|--schema=] [--permissions] [--open-policy] [--auth=] [--api-envelope]` | Child JSON API under a parent: the parent comes from the URL, children of another parent are 404 (`docs/NESTED-RESOURCES.md`) |
 | `tenant:create {name} [--domain=] [--database=] [--existing-database]` | Create a tenant (tenant-saas), safe to re-run |
 | `feature:list`, `feature:enable {key}`, `feature:disable {key}` `[--tenant=]` | Platform admin feature control |
 | `permissions:sync [--prune] [--tenant=*] [--central]` | Create the defined permissions and roles; `--tenant`/`--central` for tenant-saas. A database without the permission tables is reported with the migrate command to run (exit 1) |
@@ -161,7 +161,7 @@ The generated Blade pages and the package's own messages are translatable (`__()
 'rtl_locales' => ['ar', 'fa', 'he', 'ur'],
 ```
 
-- Request language: the request's own choice first (API: `Accept-Language`; web: the visitor's pick via `/locale/{code}`, route `blueprint.locale`), then the `app.language` setting (saas and tenant-saas), then the app default.
+- Request language: the request's own choice first (the visitor's pick via `/locale/{code}`, route `blueprint.locale`, stored in the session, also for JSON calls from those pages; then `Accept-Language` for API calls), then the `app.language` setting (saas and tenant-saas), then the app default.
 - The layout sets `<html lang dir>` (right-to-left for Arabic) and shows a language switcher when more than one language is configured.
 - `make:crud --web` adds entity and field names to `lang/<locale>.json` to translate.
 - Laravel's validation messages: `php artisan lang:publish`, then add `lang/ar/validation.php`.
@@ -188,6 +188,8 @@ The generated Blade pages and the package's own messages are translatable (`__()
 ./bin/leb-install TARGET --only skills,rules
 ./bin/leb-install TARGET --skip stubs
 ```
+
+The target must be a Laravel project (it has an `artisan` file); pass `--force` to install elsewhere. Re-running is safe: a real folder or an edited Cursor rule in the way is moved to `<path>.bak` (or `<path>.bak.<timestamp>` when a backup already exists), never deleted; the script stops on the first failed copy.
 
 The `laravel-engineering-blueprint/` folder is safe to commit. Its `stubs/` copy is reference only; the commands use the package stubs (or your published ones).
 

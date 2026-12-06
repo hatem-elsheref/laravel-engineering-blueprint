@@ -7,36 +7,36 @@ namespace {{ namespace }};
 {{ imports }}
 final class {{ entity }}Controller
 {
-    public function index({{ indexParameters }}): AnonymousResourceCollection
+    public function index({{ parentParameter }}{{ indexParameters }}): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', {{ entity }}::class);
 
         return {{ entity }}Resource::collection($query->handle({{ listArguments }}));
     }
 
-    public function store(Store{{ entity }}Request $request, Create{{ entity }} $action): JsonResponse
+    public function store({{ parentParameter }}Store{{ entity }}Request $request, Create{{ entity }} $action): JsonResponse
     {
         ${{ variable }} = $action->handle({{ entity }}Data::fromRequest($request){{ createArguments }});
 
         return (new {{ entity }}Resource(${{ variable }}))->response()->setStatusCode(201);
     }
 
-    public function show({{ entity }} ${{ variable }}): {{ entity }}Resource
+    public function show({{ parentParameter }}{{ entity }} ${{ variable }}): {{ entity }}Resource
     {
         Gate::authorize('view', ${{ variable }});
-
+{{ nestedGuard }}
         return new {{ entity }}Resource(${{ variable }});
     }
 
-    public function update(Update{{ entity }}Request $request, {{ entity }} ${{ variable }}, Update{{ entity }} $action): {{ entity }}Resource
+    public function update({{ parentParameter }}Update{{ entity }}Request $request, {{ entity }} ${{ variable }}, Update{{ entity }} $action): {{ entity }}Resource
     {
-        return new {{ entity }}Resource($action->handle(${{ variable }}, {{ entity }}Data::fromRequest($request)));
+{{ nestedGuard }}        return new {{ entity }}Resource($action->handle(${{ variable }}, {{ entity }}Data::fromRequest($request)));
     }
 
-    public function destroy({{ entity }} ${{ variable }}, Delete{{ entity }} $action): Response
+    public function destroy({{ parentParameter }}{{ entity }} ${{ variable }}, Delete{{ entity }} $action): Response
     {
         Gate::authorize('delete', ${{ variable }});
-
+{{ nestedGuard }}
         $action->handle(${{ variable }});
 
         return response()->noContent();

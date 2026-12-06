@@ -32,10 +32,21 @@ fields:              # required, non-empty
 | `string`, `text`, `int`, `float`, `bool`, `array` | Same as `--fields=`; optional `min`, `max`, `regex` (strings), `unique: true`, `default:`, `cast:` (`array` fields only: `array`, `collection`, `json`, `object`), `rules:` (list of validation rule class names) |
 | `datetime`, `timestamp` | Stored as timestamp; PHP type `CarbonImmutable` |
 | `decimal` | Optional `precision` (default 12), `scale` (default 2) |
-| `foreignId` | Requires `references` (table). Optional `model` (`User` or `Billing.Invoice`), `onDelete` (`restrict`, `cascade`, …) |
+| `foreignId` | Requires `references` (table). Optional `model` (`User` or `Billing.Invoice`), `onDelete` (`restrict` default, `cascade`, `set null`, `no action`) |
 | `enum` | Requires `cases` (strings). Optional `enum` class name (default `{Entity}{Field}` studly) |
 
-Enums are generated under `app/Modules/{Module}/Enums/` and cast on the model. Validation uses `Rule::enum(...)`.
+Enums are generated under `app/Modules/{Module}/Enums/` and cast on the model. Validation uses `Rule::enum(...)`. An enum file that already exists is reused when its cases are identical; `make:crud` refuses to overwrite one with different cases.
+
+### Names are checked
+
+Every schema string that ends up in generated PHP or SQL is validated before anything is written, so a schema can never inject code or write outside the module:
+
+| Value | Allowed |
+|-------|---------|
+| Field `name` | Starts with a letter; letters, digits, `_` (camelCase or snake_case). Unique per entity; `this` is reserved |
+| `references`, relation `foreignKey`, `indexes` / `unique` columns | Letters, digits, `_` |
+| Filter `query`, `query_min`, `query_max` | Letters, digits, `_`, `-`, `.` |
+| `enum`, `model`, scope and relation names | StudlyCase / camelCase class or method names (no paths, no reserved words) |
 
 Automatic columns (`id`, `created_at`, `updated_at`, `deleted_at`) must not appear in `fields`.
 
@@ -53,7 +64,7 @@ See [schemas/examples/orders/order.yaml](../schemas/examples/orders/order.yaml).
 | `relations` | Inverse relations (no nested routes): `hasMany` with `name`, `model`, optional `foreignKey` (default `{entity_snake}_id`). Related model must exist in the app (same as `foreignId`) |
 | `filters` | List query filters: `{ column, query?, type }` — `equals`, `like`, `date_from`, `date_to`, `in`, `between` (optional `query_min`, `query_max`) |
 | `id` | Optional `uuid` or `ulid` instead of bigint `id()` |
-| `primaryKey` | `{ columns: [col, …] }` composite primary key (columns must appear in `fields`) |
+| `primaryKey` | `{ columns: [col, …] }` composite primary key (columns must appear in `fields`). **Not supported by `make:crud`**, which refuses it: Eloquent updates and deletes by one column. Keep `id` and add `unique: [[col, …]]` |
 | `resource` | `{ hidden: [column, …] }` — exclude from API Resource (field-level `hidden: true` also supported) |
 | `profile` | Name of a file under `schemas/profiles/` (or `{schema_path}/profiles/`) whose `fields` are prepended |
 

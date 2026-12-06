@@ -10,7 +10,10 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 final class IdempotencyKey
 {
     /**
-     * Cache key scoped to tenant, caller, route, and client idempotency header (not the body).
+     * Cache key scoped to tenant, caller, HTTP method, route and path, and client idempotency header (not the body).
+     *
+     * The path is part of the key, so one key reused on /orders/1/cancel and /orders/2/cancel (same named route,
+     * different record) never replays the first order's response for the second.
      *
      * The caller is the signed-in user. Guests are scoped by their session, or by IP address and user agent when
      * there is no session, so two different guests never share one stored response.
@@ -18,9 +21,16 @@ final class IdempotencyKey
     public static function storageKey(Request $request, string $clientKey): string
     {
         $tenant = function_exists('tenant') && tenant() ? (string) tenant('id') : 'central';
-        $route = $request->route()?->getName() ?? $request->path();
+        $route = $request->route()?->getName() ?? '';
 
-        return 'leb-idempotency:'.hash('sha256', implode('|', [$tenant, self::caller($request), $route, $clientKey]));
+        return 'leb-idempotency:'.hash('sha256', implode('|', [
+            $tenant,
+            self::caller($request),
+            $request->method(),
+            $route,
+            $request->path(),
+            $clientKey,
+        ]));
     }
 
     /**

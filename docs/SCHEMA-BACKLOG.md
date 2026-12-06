@@ -46,7 +46,7 @@ Authority for **what ships next** in `make:crud --schema=`. v1 is documented in 
 | Item | Schema | Generated |
 |------|--------|-----------|
 | UUID / ULID id | `id: uuid` or `id: ulid` | Migration PK, `HasUuids` / `HasUlids`, list `latest('created_at')` |
-| Composite PK | `primaryKey.columns: [col, …]` (≥2, all in `fields`) | Migration `$table->primary([…])`, `$incrementing = false` (route binding: first column) |
+| Composite PK | `primaryKey.columns: [col, …]` (≥2, all in `fields`) | Parsed by the loader; `make:crud` refuses it (generated update/delete would act on every row sharing the first column). Use `id` + `unique: [[…]]` |
 | Filter `in` | `type: in` | `whereIn` from request array |
 | Filter ranges | `type: between`, optional `query_min` / `query_max` | Numeric/date `>=` / `<=` filters |
 | Custom rules | field `rules: [FQCN, …]` | Appended in FormRequest `rules()` as `new Class()` |

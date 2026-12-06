@@ -58,7 +58,7 @@
                 <table>
                     <thead><tr><th scope="col">Order</th><th scope="col">API requests (JSON or <code>/api/*</code>)</th><th scope="col">Web requests</th></tr></thead>
                     <tbody>
-                        <tr><td>1</td><td><code>Accept-Language</code> header, by quality value</td><td>The visitor's choice, stored in the session by <code>/locale/{locale}</code></td></tr>
+                        <tr><td>1</td><td>The visitor's choice in the session (when there is one), then the <code>Accept-Language</code> header, by quality value</td><td>The visitor's choice, stored in the session by <code>/locale/{locale}</code></td></tr>
                         <tr><td>2</td><td colspan="2">The <code>app.language</code> setting (saas and tenant-saas; in tenant-saas only inside a tenant)</td></tr>
                         <tr><td>3</td><td colspan="2">The app default (<code>app.locale</code>)</td></tr>
                     </tbody>

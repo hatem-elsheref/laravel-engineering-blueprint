@@ -11,7 +11,7 @@ final class {{ class }} extends FormRequest
     {
         return $this->user()?->can({{ ability }}) ?? false;
     }
-
+{{ prepareForValidation }}
     /**
      * @return array<string, list<string>>
      */

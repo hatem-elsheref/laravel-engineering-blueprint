@@ -1,11 +1,13 @@
 <?php
 
 use Best\Blueprint\Http\Middleware\ReplayIdempotentRequests;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
     config()->set('cache.default', 'file');
     config()->set('cache.stores.file.path', storage_path('framework/cache/idempotency-stress'));
+    File::deleteDirectory(storage_path('framework/cache/idempotency-stress'));
     config()->set('blueprint.idempotency.wait_seconds', 20);
 
     Route::middleware(['api', ReplayIdempotentRequests::class])->post('/leb-idempotent-stress', function () {

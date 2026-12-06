@@ -2,7 +2,16 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# Read-only token; a newer push to the same branch or PR cancels the run in progress.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -23,15 +32,20 @@ jobs:
           extensions: sqlite3, pdo_sqlite
           coverage: none
 
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-l${{ matrix.laravel }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-l${{ matrix.laravel }}-
+
       - name: Install dependencies
         run: |
           composer update --prefer-dist --no-interaction --no-progress -W --with "laravel/framework:^${{ matrix.laravel }}.0"
 
+      # Includes the idempotency-stress group (pcntl concurrent requests); no separate step needed.
       - name: Style, static analysis and tests
         run: composer check
-
-      - name: Idempotency concurrent stress (pcntl)
-        run: composer test:stress
 
   e2e:
     name: Real apps (all profiles)

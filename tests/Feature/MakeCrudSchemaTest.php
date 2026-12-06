@@ -99,3 +99,34 @@ it('refuses schema when adding a side', function (): void {
     ])->expectsOutputToContain('Leave --schema out when adding a side')
         ->assertExitCode(1);
 });
+
+it('reuses an identical enum and refuses to overwrite a different one', function (): void {
+    $schema = fn (string $cases) => tap(sys_get_temp_dir().'/leb-enum-'.uniqid('', true).'.yaml', fn (string $path) => file_put_contents(
+        $path,
+        "fields:\n  - name: status\n    type: enum\n    enum: Status\n    cases: [{$cases}]\n",
+    ));
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Order', '--schema' => $schema('open, closed')])->assertExitCode(0);
+    $enum = app_path('Modules/Orders/Enums/Status.php');
+    $original = file_get_contents($enum);
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Ticket', '--schema' => $schema('open, closed')])->assertExitCode(0);
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Invoice', '--schema' => $schema('draft, paid')])
+        ->expectsOutputToContain('Enums/Status.php" already exists with other cases')
+        ->assertExitCode(1);
+
+    expect(file_get_contents($enum))->toBe($original)
+        ->and(app_path('Modules/Orders/Models/Invoice.php'))->not->toBeFile();
+});
+
+it('refuses composite primary keys', function (): void {
+    $path = sys_get_temp_dir().'/leb-pk-'.uniqid('', true).'.yaml';
+    file_put_contents($path, "fields:\n  - name: warehouseId\n    type: int\n  - name: binCode\n    type: string\nprimaryKey:\n  columns: [warehouseId, binCode]\n");
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'StockBin', '--schema' => $path])
+        ->expectsOutputToContain('make:crud does not support composite primary keys')
+        ->assertExitCode(1);
+
+    expect(app_path('Modules/Orders/Models/StockBin.php'))->not->toBeFile();
+});

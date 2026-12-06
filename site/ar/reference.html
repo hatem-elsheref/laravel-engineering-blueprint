@@ -463,11 +463,11 @@
                 <table>
                     <thead><tr><th scope="col">الاسم</th><th scope="col">طريقة التسجيل</th><th scope="col">الأثر</th></tr></thead>
                     <tbody>
-                        <tr><td><code>SetLocale</code></td><td>يُلحق بالمجموعتين <code>web</code> و<code>api</code></td><td><bdi>API</bdi> (<code>api/*</code> أو <bdi>JSON</bdi>): <code>Accept-Language</code>. الويب: اختيار الجلسة. ثم الإعداد <code>app.language</code>، ثم <code>app.locale</code>. لا تُحتسب إلا القيم الموجودة في <code>blueprint.locales</code>.</td></tr>
+                        <tr><td><code>SetLocale</code></td><td>يُلحق بالمجموعتين <code>web</code> و<code>api</code></td><td>اختيار الجلسة أولًا. <bdi>API</bdi> (<code>api/*</code> أو <bdi>JSON</bdi>) بدونه: <code>Accept-Language</code>. ثم الإعداد <code>app.language</code>، ثم <code>app.locale</code>. لا تُحتسب إلا القيم الموجودة في <code>blueprint.locales</code>.</td></tr>
                         <tr><td><code>feature</code></td><td>اسم مستعار لوسيط المسار (<code>EnsureFeatureEnabled</code>)</td><td><code>feature:&lt;key&gt;[,&lt;key&gt;...]</code>: يعيد 403 <code>This feature is not enabled.</code> ما لم تكن كل الميزات المذكورة مفعّلة</td></tr>
                         <tr><td><code>tenant</code></td><td>مجموعة، في <bdi>tenant-saas</bdi> فقط</td><td><code>InitializeTenancyByDomain</code>، <code>PreventAccessFromCentralDomains</code>، ونطاقات المستأجرين غير المعروفة تعيد 404</td></tr>
                         <tr><td><code>central</code></td><td>مجموعة، في <bdi>tenant-saas</bdi> فقط</td><td><code>CentralDomainsOnly</code>: يعيد 404 ما لم يكن المضيف في <code>tenancy.central_domains</code></td></tr>
-                        <tr><td><code>ScopeSessionToDomain</code></td><td>يُلحق بمجموعة <code>web</code>، في <bdi>tenant-saas</bdi> فقط</td><td>الجلسة التي بدأت في مستأجر (أو في التطبيق المركزي) تُرفض في غيره: 403 <code>This session belongs to another site.</code></td></tr>
+                        <tr><td><code>ScopeSessionToDomain</code></td><td>يُلحق بمجموعة <code>web</code>، في <bdi>tenant-saas</bdi> فقط</td><td>الجلسة التي بدأت في مستأجر (أو في التطبيق المركزي) تُفرَّغ في غيره وتأخذ معرّفًا جديدًا، فيبدأ الزائر جلسة جديدة هناك.</td></tr>
                     </tbody>
                 </table>
             </div>
