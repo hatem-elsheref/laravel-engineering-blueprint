@@ -71,7 +71,7 @@ final class IdempotencyKey
         self::sortKeys($fields);
         self::sortKeys($files);
 
-        return hash('sha256', json_encode([$fields, $files], JSON_THROW_ON_ERROR | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        return hash('sha256', serialize([$fields, $files]));
     }
 
     /**
