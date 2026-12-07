@@ -4,8 +4,6 @@ Templates rendered by the package's Artisan generators. Placeholders (`{{ ... }}
 
 To customize, publish them with `php artisan vendor:publish --tag=blueprint-stubs` (copied to `stubs/blueprint/`, used automatically) or point `blueprint.stub_path` at your own folder. A stub that leaves a placeholder unfilled, no longer declares the expected class, drops the required `->names('api.{{ uri }}')`, or would drop a requested feature gate or permissions mode is refused before anything is written.
 
-The copy of this folder that `bin/leb-install` puts in `laravel-engineering-blueprint/stubs/` is reference only; the commands never read it.
-
 | File | Used by |
 |------|---------|
 | `module-provider.stub` | `make:module` — module `Provider.php` |
