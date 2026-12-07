@@ -92,8 +92,9 @@ it('keeps a corrupt manifest as a backup and reports it', function () {
     $files = projectFiles($this->root);
 
     expect($files->recovered())->toBe('.ai/manifest.json.bak')
-        ->and(file_get_contents($this->root.'/.ai/manifest.json.bak'))->toBe('{not json')
-        ->and($files->put('a.md', 'one'))->toBe('created a.md');
+        ->and(file_exists($this->root.'/.ai/manifest.json.bak'))->toBeFalse()
+        ->and($files->put('a.md', 'one'))->toBe('created a.md')
+        ->and(file_get_contents($this->root.'/.ai/manifest.json.bak'))->toBe('{not json');
 });
 
 it('leaves no temp files behind', function () {
@@ -101,4 +102,18 @@ it('leaves no temp files behind', function () {
     projectFiles($this->root)->put('a.md', 'two');
 
     expect(array_values(array_diff(scandir($this->root), ['.', '..', '.ai'])))->toBe(['a.md']);
+});
+
+it('keeps the mode of an updated file and creates new files without the execute bit', function () {
+    projectFiles($this->root)->put('a.md', 'one');
+    chmod($this->root.'/a.md', 0644);
+
+    projectFiles($this->root)->put('a.md', 'two');
+    projectFiles($this->root)->put('b.md', 'new');
+
+    clearstatcache();
+
+    expect(fileperms($this->root.'/a.md') & 0777)->toBe(0644)
+        ->and(fileperms($this->root.'/b.md') & 0777)->toBe(0666 & ~umask())
+        ->and(fileperms($this->root.'/.ai/manifest.json') & 0111)->toBe(0);
 });

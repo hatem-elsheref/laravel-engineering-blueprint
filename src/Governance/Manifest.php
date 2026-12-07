@@ -13,6 +13,8 @@ final class Manifest
 
     private ?string $recovered = null;
 
+    private ?string $corrupt = null;
+
     public function __construct(private readonly Filesystem $files, private readonly string $root)
     {
         if (! $files->exists($this->path())) {
@@ -27,9 +29,8 @@ final class Manifest
             return;
         }
 
-        $backup = Backup::path($files, $this->path());
-        $files->copy($this->path(), $backup);
-        $this->recovered = '.ai/'.basename($backup);
+        $this->corrupt = Backup::path($files, $this->path());
+        $this->recovered = '.ai/'.basename($this->corrupt);
     }
 
     public function recovered(): ?string
@@ -60,8 +61,13 @@ final class Manifest
     {
         ksort($this->hashes);
 
-        $this->files->ensureDirectoryExists(dirname($this->path()));
-        $this->files->replace(
+        if ($this->corrupt !== null) {
+            $this->files->copy($this->path(), $this->corrupt);
+            $this->corrupt = null;
+        }
+
+        Write::atomic(
+            $this->files,
             $this->path(),
             json_encode(['files' => $this->hashes], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
         );

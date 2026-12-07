@@ -59,8 +59,7 @@ final class ProjectFiles
         $absolute = $this->root.'/'.$relative;
 
         if (! $this->files->exists($absolute) || $this->files->get($absolute) !== $contents) {
-            $this->files->ensureDirectoryExists(dirname($absolute));
-            $this->files->replace($absolute, $contents);
+            Write::atomic($this->files, $absolute, $contents);
         }
 
         $this->manifest->record($relative, $contents);
