@@ -379,7 +379,7 @@ $document = DriverDocument::create($request->all());
 
 ```php
 // ✅ the Form Request has 'sort' => ['nullable', Rule::in(['pickup_at', 'price_amount'])]
-$trips = $listTrips->handle($request->user(), $request->validated('sort', 'pickup_at'));
+$trips = $listTrips->handle($request->user(), $request->validated('sort') ?? 'pickup_at');
 
 // in ListTrips::handle(User $user, string $sort)
 return $user->trips()->orderBy($sort)->latest('id')->cursorPaginate(20);

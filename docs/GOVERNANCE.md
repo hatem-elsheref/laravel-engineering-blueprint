@@ -109,7 +109,7 @@ Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.curs
   - classes in `App\Http\Requests` to end in `Request` and have `rules()`, controllers to end in `Controller`, policies in `Policy`;
   - `App\Http` classes to be used only in `App\Http` and `App\Providers`, so Actions and Queries never take a Form Request;
   - no `dd`, `ddd`, `dump`, `env`, `exit` or `ray` in `App`;
-- forbids `dd`, `dump`, `ray` and `var_dump`, and `env()` outside `config/`;
+- forbids `var_dump` (the preset covers the other debug calls and `env()`);
 - stops controllers in `App\Http\Controllers` and in every `App\Modules\<Name>\Controllers` from depending on `Illuminate\Support\Facades\DB`, `Illuminate\Database\Eloquent\Builder` and `Illuminate\Database\Query\Builder`;
 - requires classes in `App\Http\Requests` and module `Requests` to extend `FormRequest`;
 - requires Actions and Jobs to be `final`, and Jobs to implement `ShouldQueue`;
