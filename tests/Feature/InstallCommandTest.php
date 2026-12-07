@@ -14,7 +14,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    File::delete([config_path('blueprint.php'), config_path('blueprint.php.bak'), app()->getCachedConfigPath()]);
+    File::delete([config_path('blueprint.php'), app()->getCachedConfigPath(), ...glob(config_path('blueprint.php.bak*'))]);
     File::deleteDirectory(app_path('Shared'));
     File::cleanDirectory(database_path('migrations'));
 });
@@ -74,6 +74,10 @@ it('asks interactively', function () {
     $this->artisan('engineering:install')
         ->expectsOutputToContain('tenant-saas: Tenant SaaS (SaaS, plus multi-tenancy with a database per tenant)')
         ->expectsQuestion('Which project profile?', 'tenant-saas')
+        ->expectsConfirmation('Install git hooks? This sets core.hooksPath in the local git config.', 'yes')
+        ->expectsQuestion('Which agents does the team use? (claude, cursor, codex, gemini, copilot)', 'claude,cursor')
+        ->expectsQuestion('Blade pages, or an API for a separate frontend or mobile app?', 'blade')
+        ->expectsOutputToContain('✓ Governance (agents: claude, cursor)')
         ->assertExitCode(0);
 
     expect(installedConfig())->toContain("'profile' => 'tenant-saas',");
@@ -165,6 +169,19 @@ it('force overwrites edits', function () {
     expect(installedConfig())->not->toContain("'src/Modules'")->toContain("'profile' => 'saas',");
 });
 
+it('keeps the first backup when force is used twice', function () {
+    install(['--profile' => 'modular'])->assertExitCode(0);
+    editConfig("'app/Modules'", "'src/Modules'");
+
+    install(['--profile' => 'saas', '--force' => true])->assertExitCode(0);
+    install(['--profile' => 'saas', '--force' => true])
+        ->expectsOutputToContain('backed up config/blueprint.php to config/blueprint.php.bak.')
+        ->assertExitCode(0);
+
+    expect(file_get_contents(config_path('blueprint.php.bak')))->toContain("'src/Modules'")
+        ->and(glob(config_path('blueprint.php.bak.*')))->toHaveCount(1);
+});
+
 it('refuses downgrade without force', function () {
     install(['--profile' => 'tenant-saas'])->assertExitCode(0);
 
@@ -188,6 +205,10 @@ it('confirms downgrade interactively', function (string $answer, int $exit, stri
 
     $this->artisan('engineering:install', ['--profile' => 'modular'])
         ->expectsConfirmation('This removes Features, Settings, Tenancy from the project. Continue?', $answer)
+        ->when($answer === 'yes', fn (PendingCommand $command) => $command
+            ->expectsConfirmation('Install git hooks? This sets core.hooksPath in the local git config.', 'yes')
+            ->expectsQuestion('Which agents does the team use? (claude, cursor, codex, gemini, copilot)', 'claude,cursor')
+            ->expectsQuestion('Blade pages, or an API for a separate frontend or mobile app?', 'blade'))
         ->assertExitCode($exit);
 
     expect(installedConfig())->toContain("'profile' => '{$expected}',");

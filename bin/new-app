@@ -68,7 +68,7 @@ if [[ "$SOURCE" == "path" ]]; then
 else
   step "install best/laravel-engineering-blueprint (Packagist)" bash -c "cd '$TARGET' && composer require 'best/laravel-engineering-blueprint:^1.0' -W --no-interaction -q"
 fi
-step "install Pest" bash -c "cd '$TARGET' && composer remove phpunit/phpunit --dev --no-interaction -q && composer require pestphp/pest --dev -W --no-interaction -q && (./vendor/bin/pest --init --no-interaction </dev/null >/dev/null 2>&1 || true)"
+step "install Pest and Larastan" bash -c "cd '$TARGET' && composer remove phpunit/phpunit --dev --no-interaction -q && composer require pestphp/pest 'larastan/larastan:^3' --dev -W --no-interaction -q && (./vendor/bin/pest --init --no-interaction </dev/null >/dev/null 2>&1 || true)"
 
 if [[ "$PROFILE" == "tenant-saas" ]]; then
   step "install stancl/tenancy" bash -c "cd '$TARGET' && composer require 'stancl/tenancy:^3.10' -W --no-interaction -q"

@@ -1,0 +1,16 @@
+{
+    "version": 1,
+    "hooks": {
+        "afterFileEdit": [
+            {
+                "command": "php artisan engineering:hook format --agent=cursor"
+            }
+        ],
+        "stop": [
+            {
+                "command": "php artisan engineering:hook stop --agent=cursor",
+                "timeout": 150
+            }
+        ]
+    }
+}

@@ -78,3 +78,28 @@ it('escapes an unescaped slash in a regex and leaves an escaped one alone', func
         ->and($make('^a\/b$')->rules())->toContain('regex:/^a\/b$/')
         ->and($make('^a\\\\/b$')->rules())->toContain('regex:/^a\\\\\/b$/');
 });
+
+it('puts unique, default and nullable before the foreign key constraint', function (): void {
+    $field = new CrudField(
+        property: 'customerId',
+        column: 'customer_id',
+        type: '?int',
+        nullable: true,
+        import: null,
+        extendedKind: 'foreignId',
+        referencesTable: 'customers',
+        onDelete: 'cascade',
+        columnUnique: true,
+    );
+
+    // Modifiers after constrained() land on the ForeignKeyDefinition and are silently ignored.
+    expect($field->migration())->toBe("\$table->foreignId('customer_id')->unique()->nullable()->constrained('customers')->onDelete('cascade')");
+});
+
+it('escapes string and json defaults without mangling double quotes', function (): void {
+    $text = new CrudField(property: 'greeting', column: 'greeting', type: 'string', nullable: false, import: null, hasSchemaDefault: true, schemaDefault: 'say "hi" it\'s me');
+    $json = new CrudField(property: 'tags', column: 'tags', type: 'array', nullable: false, import: null, hasSchemaDefault: true, schemaDefault: ['a']);
+
+    expect($text->migration())->toBe("\$table->string('greeting')->default('say \"hi\" it\\'s me')")
+        ->and($json->migration())->toBe("\$table->json('tags')->default('[\"a\"]')");
+});

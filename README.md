@@ -4,7 +4,7 @@
 
 1. **Engineering Standard** — approved specs in [`docs/`](docs/) (architecture, tenancy, features, boundaries).
 2. **Laravel Toolkit** — package `best/laravel-engineering-blueprint`: modular monolith, `make:*` generators, features, settings, tenancy profiles.
-3. **AI Engineering Kit** — `kit/` + `bin/leb-install` for Cursor, Codex, Claude, Antigravity, Gemini.
+3. **AI code governance** — `engineering:install` writes a guide, checks and agent hooks into the app, so Claude Code, Cursor, Codex, Gemini and Copilot write code to one standard ([docs/GOVERNANCE.md](docs/GOVERNANCE.md), [docs/CODE-STANDARD.md](docs/CODE-STANDARD.md)).
 
 See [`docs/PRODUCT.md`](docs/PRODUCT.md), [`docs/ENGINEERING-AUDIT.md`](docs/ENGINEERING-AUDIT.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) for product model, audit findings, and remaining priorities (cursor pagination, tenancy and generated-code regression tests, stub matrix coverage).
 
@@ -17,6 +17,7 @@ See [`docs/PRODUCT.md`](docs/PRODUCT.md), [`docs/ENGINEERING-AUDIT.md`](docs/ENG
 
 ```bash
 composer require best/laravel-engineering-blueprint
+composer require --dev larastan/larastan:^3 pestphp/pest:^4
 php artisan engineering:install --profile=modular
 php artisan engineering:about
 ```
@@ -25,7 +26,7 @@ Production-oriented config and CRUD flags: [docs/PRODUCTION-DEFAULTS.md](./docs/
 
 ## Start a new project
 
-`bin/new-app` and `bin/leb-install` live in the repository, not in the Composer package (they are `export-ignore`d). Clone this repository to use them, or use `composer require` + `engineering:install` inside an existing app.
+`bin/new-app` lives in the repository, not in the Composer package (it is `export-ignore`d). Clone this repository to use it, or use `composer require` + `engineering:install` inside an existing app.
 
 ```bash
 bin/new-app ~/Sites/shop --profile=saas --locales=en,ar
@@ -44,7 +45,9 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 | `saas` | `modular` + features and settings in the app database |
 | `tenant-saas` | `saas` + stancl/tenancy (`composer require stancl/tenancy:^3.10`), one database per tenant, features and settings in each tenant database |
 
-`engineering:install` is safe to re-run. Moving to a profile with fewer capabilities asks for confirmation (non-interactive runs need `--allow-downgrade`, and `--force` also allows it); it warns about modules the change breaks. `--force` overwrites `config/blueprint.php` (the old file is backed up to `config/blueprint.php.bak`).
+Every profile also installs [AI code governance](#ai-code-governance).
+
+`engineering:install` is safe to re-run. Moving to a profile with fewer capabilities asks for confirmation (non-interactive runs need `--allow-downgrade`, and `--force` also allows it); it warns about modules the change breaks. `--force` overwrites `config/blueprint.php` (the old file is backed up to `config/blueprint.php.bak`; an existing backup is kept and the new one gets a timestamp suffix).
 
 ## Commands
 
@@ -52,13 +55,16 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 |---------|------|
 | `engineering:about` | Version and environment compatibility |
 | `engineering:architecture` `[--path=]` | Scan modules for cross-module import violations (not available on the `basic` profile) ([MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
-| `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions]` | Set or change the project profile; `--permissions` sets up roles and permissions (needs spatie/laravel-permission) |
+| `engineering:check` `[--dirty]` | Run `composer check`; with `--dirty`, Pint and `pest --dirty` on the changed files and Larastan on the changed files under its `phpstan.neon` paths, within 120 s in total (the full check has no timeout). Exits with the first failing step's code ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
+| `engineering:hook {stop\|format\|commit-msg} [file] [--agent=claude\|cursor]` | Agent and git hooks: `stop` blocks an agent (exit 2, or a Cursor `followup_message`) while `engineering:check --dirty` fails, letting the 4th stop in a row through, and a new chain with the same failure through at once; `format` runs Pint on an edited PHP file; `commit-msg` checks the message format ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
+| `engineering:pr-size` `[--base=] [--lines=] [--files=]` | Fail (exit 1) when the change against the base (default `origin/main`, else `origin/HEAD`, `main` or `master`) is over 300 lines or 10 files, tests, lockfiles, built assets, `lang/*.json` and migrations excluded; exit 2 when no base is found, the base is unknown, `git` fails or a limit is not a positive integer ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
+| `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions] [--secure] [--agents=] [--frontend=blade\|api] [--web-url=]... [--git-hooks\|--no-git-hooks]` | Set or change the project profile and install AI code governance ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)); `--permissions` sets up roles and permissions (needs spatie/laravel-permission); `--secure` turns on route auth for generated CRUD ([AUTHENTICATION.md](docs/AUTHENTICATION.md)); `--force` also backs up and replaces governance files you edited |
 | `make:module {name} [--api] [--web] [--central]` | Module with `Provider.php` and optional `routes/api.php`, `routes/web.php`; `--central` = platform module (tenant-saas) |
 | `make:dto {module} {name} [--fields=]` | Typed, immutable Data class |
 | `make:action {module} {name} [--data=] [--transaction]` | Action (one business operation) |
 | `make:service {module} {name} [--data=]` | Service (shared business capability across Actions) |
-| `make:crud {module} {entity} … [--nested-under=Parent]` | Full CRUD; `--schema=` YAML (see `docs/SCHEMA-DSL.md`); nested API: `make:nested-crud` / `--nested-under` |
-| `make:nested-crud {module} {parent} {entity} …` | Child JSON API under a parent (`docs/NESTED-RESOURCES.md`) |
+| `make:crud {module} {entity} [--api] [--web] [--fields=\|--schema=] [--feature=] [--permissions [--owned]] [--open-policy] [--auth=] [--api-envelope] [--nested-under=Parent]` | Full CRUD; `--schema=` YAML (see `docs/SCHEMA-DSL.md`; needs `composer require symfony/yaml`); policies deny everything until you choose `--permissions`, `--open-policy` (demo) or write the policy |
+| `make:nested-crud {module} {parent} {entity} [--fields=\|--schema=] [--permissions] [--open-policy] [--auth=] [--api-envelope]` | Child JSON API under a parent: the parent comes from the URL, children of another parent are 404 (`docs/NESTED-RESOURCES.md`) |
 | `tenant:create {name} [--domain=] [--database=] [--existing-database]` | Create a tenant (tenant-saas), safe to re-run |
 | `feature:list`, `feature:enable {key}`, `feature:disable {key}` `[--tenant=]` | Platform admin feature control |
 | `permissions:sync [--prune] [--tenant=*] [--central]` | Create the defined permissions and roles; `--tenant`/`--central` for tenant-saas. A database without the permission tables is reported with the migrate command to run (exit 1) |
@@ -123,6 +129,8 @@ Enable route auth via `blueprint.route_auth` / `route_auth_web`, `make:crud --au
 | `pagination` | `per_page` (15) and `max_per_page` (100) for generated index endpoints |
 | `idempotency` | `header`, `ttl`, `lock_seconds`, `wait_seconds` for the optional `idempotent` route middleware ([docs/IDEMPOTENCY.md](docs/IDEMPOTENCY.md)) |
 | `architecture` | Rules used by `engineering:architecture` ([docs/MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
+| `pr_size` | `lines`, `files` and `exclude` patterns used by `engineering:pr-size` ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
+| `strict` | `true` turns on strict models outside production, refuses destructive DB commands in production and uses immutable dates (default `false`; `engineering:install` writes `true`) ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
 | `support.php`, `support.laravel` | Minimum supported versions |
 
 ## Customizing stubs
@@ -161,45 +169,43 @@ The generated Blade pages and the package's own messages are translatable (`__()
 'rtl_locales' => ['ar', 'fa', 'he', 'ur'],
 ```
 
-- Request language: the request's own choice first (API: `Accept-Language`; web: the visitor's pick via `/locale/{code}`, route `blueprint.locale`), then the `app.language` setting (saas and tenant-saas), then the app default.
+- Request language: the request's own choice first (the visitor's pick via `/locale/{code}`, route `blueprint.locale`, stored in the session, also for JSON calls from those pages; then `Accept-Language` for API calls), then the `app.language` setting (saas and tenant-saas), then the app default.
 - The layout sets `<html lang dir>` (right-to-left for Arabic) and shows a language switcher when more than one language is configured.
 - `make:crud --web` adds entity and field names to `lang/<locale>.json` to translate.
 - Laravel's validation messages: `php artisan lang:publish`, then add `lang/ar/validation.php`.
 - Laravel's error pages (403, 404, …) show translated titles; their layout is Laravel's (`<html lang="en">`). For right-to-left error pages run `php artisan vendor:publish --tag=laravel-errors` and set `lang`/`dir` in `resources/views/errors/layout.blade.php` like the blueprint layout.
 
-## Agent kit
+## AI code governance
 
-`bin/leb-install` copies the docs, skills, rules and a reference copy of the stubs into a project and wires agent entry files.
+`engineering:install` puts one code standard into the app and keeps every agent to it: a short guide every agent reads, checks that fail when the standard is broken, and hooks that make the agent run the checks before it says it is done. Specs: [docs/GOVERNANCE.md](docs/GOVERNANCE.md) and [docs/CODE-STANDARD.md](docs/CODE-STANDARD.md).
 
 ```bash
-# Project-local (recommended): skills, rules, docs, stubs under ./laravel-engineering-blueprint/
-./bin/leb-install /path/to/your/laravel-app
-
-# Also wire Cursor + cross-agent entrypoints in the project root
-./bin/leb-install /path/to/your/laravel-app --link-agents
-
-# Global skills only (~/.cursor/skills, ~/.agents/skills, ~/.claude/skills)
-./bin/leb-install --global
-
-# Preview
-./bin/leb-install /path/to/your/laravel-app --dry-run
-
-# Components
-./bin/leb-install TARGET --only skills,rules
-./bin/leb-install TARGET --skip stubs
+composer require --dev larastan/larastan:^3 pestphp/pest:^4
+php artisan engineering:install
 ```
 
-The `laravel-engineering-blueprint/` folder is safe to commit. Its `stubs/` copy is reference only; the commands use the package stubs (or your published ones).
+The installer never runs Composer. Without those two packages it refuses and writes nothing.
 
-| Harness | What gets installed |
-|---------|---------------------|
-| **Cursor** | `.cursor/rules/*.mdc`, `.cursor/skills/` (symlinks), `AGENTS.md` |
-| **Claude Code** | `~/.claude/skills/` or project skills via symlink; `CLAUDE.md` |
-| **Codex / Copilot CLI** | `~/.agents/skills/` + project `AGENTS.md` |
-| **Antigravity / Gemini** | Same skills path + `GEMINI.md` |
-| **Any agent** | Read `docs/CONSTITUTION.md` + `AGENTS.md` |
+| Question | Flag | Default |
+|----------|------|---------|
+| Which agents does the team use? | `--agents=claude,cursor,codex,gemini,copilot` | `claude,cursor` |
+| Blade pages or an API? | `--frontend=blade\|api` | `blade` |
+| Web origins allowed by CORS (API only; none allows no origin) | `--web-url=` (repeatable) | none |
+| Install the git `commit-msg` hook? | `--git-hooks` / `--no-git-hooks` | yes |
 
-Agents must use the commands above; they never fill stubs by hand.
+`-n` uses the recorded answers (`.ai/answers.json`) or the defaults. The install writes `AGENTS.md`, the guide and skills in `.ai/`, the chosen agents' adapters, `tests/Arch/StandardTest.php`, `phpstan.neon`, `pint.json`, `.github/workflows/blueprint.yml`, a PR template, the Composer scripts `check`, `check:dirty` and `pr-size`, and `'strict' => true` in `config/blueprint.php`. Re-running is safe: a file you edited is kept (`--force` backs it up first), and files the installer did not write get a marked block, merged hooks or an `edit by hand:` line.
+
+**Checks.** `composer check` runs Pint, Larastan level 6 and Pest. The arch tests fail on `dd`/`dump`/`ray`/`var_dump`, `env()` outside `config/`, `DB` or query builders in controllers, Actions and Jobs that are not `final`, Jobs that are not queued, and `unguard()`. Strict models make lazy loading (N+1) fail the tests. The CI workflow builds the front-end assets when the app has a `package.json`, then runs `composer check`, `engineering:pr-size` and the commit-message check on every commit of the PR.
+
+**Hooks.** Claude Code and Cursor run Pint on each edited PHP file. When the agent stops with PHP changes, `engineering:check --dirty` runs; a failing check sends the agent back to fix it, and the 4th stop in a row is let through so the agent can report the failure. A later turn that meets the same failure is let through at once, with the failure shown to you. Codex, Gemini and Copilot have no hooks; the guide tells them to run `composer check` and `composer pr-size` before they report done.
+
+**PR rules.**
+
+- One purpose per PR, at most 300 changed lines and 10 files. Tests, lockfiles (`*.lock`, `package-lock.json`, `pnpm-lock.yaml`), `public/build`, `lang/*.json` and migrations are not counted. `composer pr-size` checks it locally; the CI workflow fails above the limit. Change the limits in `blueprint.pr_size`.
+- Commit subject: `type(scope): subject` (scope optional), with type `feat`, `fix`, `refactor`, `test`, `docs`, `chore` or `perf`, at most 72 characters, no trailing period. The optional body says why. The `commit-msg` hook rejects other messages, and CI checks every commit of the PR.
+- PR description: What, Why, How to test (`.github/pull_request_template.md`).
+
+Coming from the old agent kit (a `laravel-engineering-blueprint/` folder in the app): see [UPGRADE.md](UPGRADE.md).
 
 ## Repository layout
 
@@ -208,9 +214,9 @@ Agents must use the commands above; they never fill stubs by hand.
 | `src/`, `config/`, `stubs/` | The package |
 | `tests/` | Pest tests |
 | `docs/` | Phase 0 specs (approved) |
-| `kit/skills/`, `kit/rules/` | Agent skills, Cursor rules, `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` templates |
+| `kit/guide/`, `kit/adapters/`, `kit/checks/` | The guide, agent adapters and checks that `engineering:install` writes into apps |
 | `rules.md` | Long Arabic/English engineering guide |
-| `bin/leb-install`, `bin/e2e` | Kit installer; end-to-end check |
+| `bin/new-app`, `bin/e2e` | Starter app; end-to-end check |
 
 ## Development
 

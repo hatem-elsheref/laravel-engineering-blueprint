@@ -49,6 +49,7 @@ it('generates enums migration and validation from schema', function (): void {
 
     $factory = file_get_contents(database_path('factories/Orders/OrderFactory.php'));
     expect($factory)->toContain("'quantity' => 1")
+        ->and($factory)->toContain('use App\\Modules\\Orders\\Enums\\OrderStatus;')
         ->and($factory)->toContain("'tags' => []");
 
     $migration = file_get_contents(glob(database_path('migrations/*_create_orders_table.php'))[0]);
@@ -71,12 +72,21 @@ it('generates enums migration and validation from schema', function (): void {
         ->and($store)->toContain("'min:2'")
         ->and($store)->toContain("'max:120'")
         ->and($store)->toContain("'unique:orders,name'")
-        ->and($update)->toContain("Rule::unique('orders', 'name')->ignore(\$this->route('order'))");
+        ->and($update)->toContain("Rule::unique('orders', 'name')->ignore(\$this->route('order'))")
+        ->and($store)->toContain('@return array<string, list<mixed>>')
+        ->and($update)->toContain('@return array<string, list<mixed>>');
+
+    // A text column is a PHP string, and the enum the DTO types is imported.
+    $data = file_get_contents(app_path('Modules/Orders/Data/OrderData.php'));
+    expect($data)->toContain('public ?string $note,')
+        ->toContain('use App\Modules\Orders\Enums\OrderStatus;')
+        ->toContain('public OrderStatus $status,');
 
     foreach ([
         app_path('Modules/Orders/Models/Order.php'),
         app_path('Modules/Orders/Enums/OrderStatus.php'),
         app_path('Modules/Orders/Requests/StoreOrderRequest.php'),
+        app_path('Modules/Orders/Data/OrderData.php'),
     ] as $file) {
         $lint = new Process([PHP_BINARY, '-l', $file]);
         $lint->run();
@@ -98,4 +108,35 @@ it('refuses schema when adding a side', function (): void {
         '--schema' => $this->schema,
     ])->expectsOutputToContain('Leave --schema out when adding a side')
         ->assertExitCode(1);
+});
+
+it('reuses an identical enum and refuses to overwrite a different one', function (): void {
+    $schema = fn (string $cases) => tap(sys_get_temp_dir().'/leb-enum-'.uniqid('', true).'.yaml', fn (string $path) => file_put_contents(
+        $path,
+        "fields:\n  - name: status\n    type: enum\n    enum: Status\n    cases: [{$cases}]\n",
+    ));
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Order', '--schema' => $schema('open, closed')])->assertExitCode(0);
+    $enum = app_path('Modules/Orders/Enums/Status.php');
+    $original = file_get_contents($enum);
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Ticket', '--schema' => $schema('open, closed')])->assertExitCode(0);
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Invoice', '--schema' => $schema('draft, paid')])
+        ->expectsOutputToContain('Enums/Status.php" already exists with other cases')
+        ->assertExitCode(1);
+
+    expect(file_get_contents($enum))->toBe($original)
+        ->and(app_path('Modules/Orders/Models/Invoice.php'))->not->toBeFile();
+});
+
+it('refuses composite primary keys', function (): void {
+    $path = sys_get_temp_dir().'/leb-pk-'.uniqid('', true).'.yaml';
+    file_put_contents($path, "fields:\n  - name: warehouseId\n    type: int\n  - name: binCode\n    type: string\nprimaryKey:\n  columns: [warehouseId, binCode]\n");
+
+    $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'StockBin', '--schema' => $path])
+        ->expectsOutputToContain('make:crud does not support composite primary keys')
+        ->assertExitCode(1);
+
+    expect(app_path('Modules/Orders/Models/StockBin.php'))->not->toBeFile();
 });

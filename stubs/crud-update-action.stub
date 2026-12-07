@@ -7,10 +7,10 @@ namespace {{ namespace }};
 {{ imports }}
 final class Update{{ entity }}
 {
-    public function handle({{ entity }} ${{ variable }}, {{ entity }}Data $data): {{ entity }}
+    public function handle({{ entity }} ${{ variable }}, {{ entity }}Data ${{ variable }}Data): {{ entity }}
     {
-        return DB::transaction(function () use (${{ variable }}, $data): {{ entity }} {
-            ${{ variable }}->update($data->toArray());
+        return DB::transaction(function () use (${{ variable }}, ${{ variable }}Data): {{ entity }} {
+            ${{ variable }}->update(${{ variable }}Data->toArray());
 
             return ${{ variable }}->refresh();
         });

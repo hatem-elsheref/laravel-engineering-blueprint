@@ -18,6 +18,8 @@ Any new decision must match this blueprint or be documented as an amendment here
 
 | Document | Purpose |
 |----------|---------|
+| [CODE-STANDARD.md](./CODE-STANDARD.md) | How code is written; the guide `engineering:install` writes is cut from it |
+| [GOVERNANCE.md](./GOVERNANCE.md) | What `engineering:install` writes into an app, the checks, agent hooks, PR size and commit rules |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Project shape and responsibilities |
 | [NAMING.md](./NAMING.md) | Simple naming rules |
 | [TENANCY.md](./TENANCY.md) | Central vs tenant, stancl/tenancy |

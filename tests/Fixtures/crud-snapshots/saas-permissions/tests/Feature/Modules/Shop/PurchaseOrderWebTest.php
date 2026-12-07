@@ -109,4 +109,3 @@ it('lets a super-admin in', function (): void {
 
     $this->actingAs($user)->get(url('/purchase-orders'))->assertOk();
 });
-

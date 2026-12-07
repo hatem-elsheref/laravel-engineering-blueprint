@@ -5,7 +5,6 @@ use Best\Blueprint\Tenancy\TenantSetup;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
     foreach (['a', 'b'] as $id) {
@@ -28,28 +27,39 @@ function runScope(Request $request): string
     return (new ScopeSessionToDomain)->handle($request, fn () => response('ok'))->getContent();
 }
 
-it('stamps sessions with their tenant and refuses them elsewhere', function () {
-    $request = requestWithSession();
+it('stamps sessions with their tenant and replaces them elsewhere', function () {
+    $request = requestWithSession(['secret' => 'from a']);
     tenancy()->initialize(tenancy()->find('a'));
     expect(runScope($request))->toBe('ok')->and($request->session()->get('_tenant_id'))->toBe('a');
+    $oldId = $request->session()->getId();
 
+    // On tenant b the session from tenant a is emptied and replaced, never read.
     tenancy()->initialize(tenancy()->find('b'));
-    expect(fn () => runScope($request))->toThrow(HttpException::class);
+    expect(runScope($request))->toBe('ok')
+        ->and($request->session()->get('secret'))->toBeNull()
+        ->and($request->session()->get('_tenant_id'))->toBe('b')
+        ->and($request->session()->getId())->not->toBe($oldId);
 });
 
-it('refuses tenant sessions on central routes', function () {
+it('replaces tenant sessions on central routes', function () {
     tenancy()->end();
+    $request = requestWithSession(['_tenant_id' => 'a', 'login_web_x' => 1]);
 
-    expect(fn () => runScope(requestWithSession(['_tenant_id' => 'a'])))->toThrow(HttpException::class);
+    expect(runScope($request))->toBe('ok')
+        ->and($request->session()->get('login_web_x'))->toBeNull()
+        ->and($request->session()->get('_tenant_id'))->toBe('__central__');
 });
 
-it('refuses central sessions on tenant routes', function () {
+it('replaces central sessions on tenant routes', function () {
     tenancy()->end();
     $request = requestWithSession();
     expect(runScope($request))->toBe('ok')->and($request->session()->get('_tenant_id'))->toBe('__central__');
+    $request->session()->put('login_web_x', 1);
 
     tenancy()->initialize(tenancy()->find('a'));
-    expect(fn () => runScope($request))->toThrow(HttpException::class);
+    expect(runScope($request))->toBe('ok')
+        ->and($request->session()->get('login_web_x'))->toBeNull()
+        ->and($request->session()->get('_tenant_id'))->toBe('a');
 });
 
 it('ignores requests without a session', function () {

@@ -16,6 +16,7 @@ final class ListRegions
     public function handle(?int $perPage = null): LengthAwarePaginator
     {
         $query = Region::query();
+
         return $query->latest('id')->paginate(ListPerPage::resolve($perPage));
     }
 }

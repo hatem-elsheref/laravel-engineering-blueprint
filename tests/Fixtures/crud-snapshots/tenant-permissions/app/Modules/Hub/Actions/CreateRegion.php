@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 final class CreateRegion
 {
-    public function handle(RegionData $data): Region
+    public function handle(RegionData $regionData): Region
     {
-        return DB::transaction(fn (): Region => Region::create($data->toArray()));
+        return DB::transaction(fn (): Region => Region::create($regionData->toArray()));
     }
 }

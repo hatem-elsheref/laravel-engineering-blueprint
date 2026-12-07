@@ -1,0 +1,2 @@
+#!/bin/sh
+exec php artisan engineering:hook commit-msg "$1"

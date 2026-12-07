@@ -10,6 +10,9 @@ use Carbon\CarbonImmutable;
 
 final readonly class PurchaseOrderData
 {
+    /**
+     * @param  list<string>  $tags
+     */
     public function __construct(
         public string $name,
         public int $quantity,

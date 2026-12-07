@@ -8,3 +8,8 @@
 composer.lock
 .phpunit.cache/
 .phpstan.cache/
+.env
+.env.*
+!.env.example
+.phpunit.result.cache
+.superpowers/

@@ -8,12 +8,16 @@ use Best\Blueprint\Support\CrudField;
 use Best\Blueprint\Support\CrudFields;
 use Best\Blueprint\Support\ModuleName;
 use Best\Blueprint\Support\Modules;
+use Best\Blueprint\Support\PhpLiteral;
 use Best\Blueprint\Support\PhpNames;
 use Illuminate\Support\Str;
 use Symfony\Component\Yaml\Yaml;
 
 final class EntitySchemaLoader
 {
+    /** @var list<string> */
+    private const ON_DELETE = ['restrict', 'cascade', 'set null', 'no action'];
+
     /**
      * @return array{0: list<CrudField>, 1: EntitySchemaMeta}
      */
@@ -51,7 +55,21 @@ final class EntitySchemaLoader
                 throw SchemaException::invalid('each field must be a mapping (index '.$index.')');
             }
 
-            $fields[] = $this->parseField($item, $index, $module, $moduleNamespace, $entity, $enumFiles, $modelImports, $relations);
+            $field = $this->parseField($item, $index, $module, $moduleNamespace, $entity, $enumFiles, $modelImports, $relations);
+
+            foreach ($fields as $existing) {
+                if ($existing->column === $field->column || $existing->property === $field->property) {
+                    throw SchemaException::invalid("field {$field->column} is listed twice");
+                }
+            }
+
+            $fields[] = $field;
+        }
+
+        $enumNames = array_map(fn (array $file): string => $file['path'], $enumFiles);
+
+        if (count($enumNames) !== count(array_unique($enumNames))) {
+            throw SchemaException::invalid('two enum fields use the same enum class; give each its own enum name');
         }
 
         CrudFields::assertNoAutomaticColumns($fields);
@@ -63,7 +81,7 @@ final class EntitySchemaLoader
         $indexes = $this->columnGroups($raw['indexes'] ?? [], 'indexes');
         $unique = $this->columnGroups($raw['unique'] ?? [], 'unique');
         $modelScopes = $this->renderScopes($raw['scopes'] ?? [], $fields);
-        $hasMany = $this->renderSchemaRelations($raw['relations'] ?? [], $module, $entity, $relations, $modelImports);
+        $hasMany = $this->renderSchemaRelations($raw['relations'] ?? [], $module, $entity, $relations, $modelImports, $modules->namespace());
         $primaryKey = $this->parsePrimaryKey($raw, $fields);
 
         return [$fields, new EntitySchemaMeta(
@@ -273,6 +291,8 @@ final class EntitySchemaLoader
                 throw SchemaException::invalid("filter index {$index}: query must be a non-empty string");
             }
 
+            self::assertQueryParameter($query, "filter index {$index}: query");
+
             $type = $item['type'] ?? 'equals';
 
             if (! is_string($type)) {
@@ -303,7 +323,7 @@ final class EntitySchemaLoader
             };
         }
 
-        return [implode("\n", $lines), true];
+        return ["\n".implode("\n", $lines), true];
     }
 
     private function resolvePath(string $schemaPath): string
@@ -353,6 +373,16 @@ final class EntitySchemaLoader
 
         $property = Str::camel($name);
         $column = Str::snake($name);
+
+        // The name becomes a PHP property, a column and array keys in generated code: same rules as --fields.
+        if (preg_match('/^[a-z][A-Za-z0-9]*$/', $property) !== 1 || preg_match('/^[a-z][a-z0-9_]*$/', $column) !== 1) {
+            throw SchemaException::invalid("field name \"{$name}\" must start with a letter and use only letters, digits and _");
+        }
+
+        if ($property === 'this') {
+            throw SchemaException::invalid("field name \"{$name}\" is reserved");
+        }
+
         $type = $item['type'] ?? 'string';
 
         if (! is_string($type)) {
@@ -365,7 +395,8 @@ final class EntitySchemaLoader
             'string', 'text', 'int', 'float', 'bool', 'array' => new CrudField(
                 property: $property,
                 column: $column,
-                type: ($nullable ? '?' : '').$type,
+                // text is a column type; in PHP it is a string.
+                type: ($nullable ? '?' : '').($type === 'text' ? 'string' : $type),
                 nullable: $nullable,
                 import: null,
                 extendedKind: $type === 'text' ? 'text' : null,
@@ -416,6 +447,14 @@ final class EntitySchemaLoader
             throw SchemaException::invalid("field {$column}: foreignId requires references (table name)");
         }
 
+        self::assertIdentifier($references, "field {$column}: references");
+
+        $onDelete = $item['onDelete'] ?? 'restrict';
+
+        if (! is_string($onDelete) || ! in_array(strtolower($onDelete), self::ON_DELETE, true)) {
+            throw SchemaException::invalid("field {$column}: onDelete must be one of ".implode(', ', self::ON_DELETE));
+        }
+
         $related = $item['model'] ?? Str::studly(Str::singular($references));
 
         if (! is_string($related)) {
@@ -427,18 +466,24 @@ final class EntitySchemaLoader
 
         if (str_contains($related, '.')) {
             [$relatedModule, $relatedEntity] = explode('.', $related, 2);
-            $relatedModule = ModuleName::normalize($relatedModule) ?? $relatedModule;
-            $relatedEntity = ModuleName::normalize($relatedEntity) ?? $relatedEntity;
+            $relatedModule = ModuleName::normalize($relatedModule) ?? '';
         }
 
-        if (PhpNames::isReserved($relatedEntity)) {
-            throw SchemaException::invalid("field {$column}: invalid related model name");
+        $relatedEntity = ModuleName::normalize($relatedEntity) ?? '';
+
+        if ($relatedModule === '' || $relatedEntity === '' || PhpNames::isReserved($relatedEntity)) {
+            throw SchemaException::invalid("field {$column}: invalid related model name \"{$related}\"");
         }
 
-        $relatedFqn = "App\\Modules\\{$relatedModule}\\Models\\{$relatedEntity}";
-        $modelImports[] = $relatedFqn;
+        $relatedFqn = Str::beforeLast($moduleNamespace, '\\')."\\{$relatedModule}\\Models\\{$relatedEntity}";
+        // A model in the same module shares the namespace and needs no import.
+        if ($relatedModule !== $module) {
+            $modelImports[] = $relatedFqn;
+        }
+
         $relationMethod = Str::camel(Str::beforeLast($column, '_id') ?: Str::singular($references));
-        $relations[] = "    public function {$relationMethod}(): \\Illuminate\\Database\\Eloquent\\Relations\\BelongsTo\n"
+        $relations[] = "    /**\n     * @return BelongsTo<{$relatedEntity}, \$this>\n     */\n"
+            ."    public function {$relationMethod}(): BelongsTo\n"
             ."    {\n"
             ."        return \$this->belongsTo({$relatedEntity}::class);\n"
             ."    }\n";
@@ -451,7 +496,7 @@ final class EntitySchemaLoader
             import: null,
             extendedKind: 'foreignId',
             referencesTable: $references,
-            onDelete: is_string($item['onDelete'] ?? null) ? $item['onDelete'] : 'restrict',
+            onDelete: strtolower($onDelete),
             relatedModelFqn: $relatedFqn,
             relatedModelShort: $relatedEntity,
         );
@@ -478,6 +523,11 @@ final class EntitySchemaLoader
 
         if (! is_string($enumName)) {
             throw SchemaException::invalid("field {$column}: enum name must be a string");
+        }
+
+        // The enum name is a class and a file name: no paths, no reserved words.
+        if (preg_match('/^[A-Z][A-Za-z0-9]*$/', $enumName) !== 1 || PhpNames::isReserved($enumName)) {
+            throw SchemaException::invalid("field {$column}: enum name \"{$enumName}\" must be a StudlyCase class name");
         }
 
         if (! is_array($cases) || $cases === []) {
@@ -536,9 +586,8 @@ final class EntitySchemaLoader
         $namespace = substr($fqn, 0, (int) strrpos($fqn, '\\'));
         $lines = array_map(function (string $case): string {
             $label = Str::studly($case);
-            $value = addslashes($case);
 
-            return "    case {$label} = '{$value}';";
+            return "    case {$label} = ".PhpLiteral::singleQuoted($case).';';
         }, $cases);
 
         return "<?php\n\ndeclare(strict_types=1);\n\nnamespace {$namespace};\n\nenum {$shortName}: string\n{\n"
@@ -593,7 +642,11 @@ final class EntitySchemaLoader
 
             $value = $this->scopeEqualsLiteral($columns[$column], $equals);
             $method = Str::studly($name);
-            $blocks[] = "    /**\n     * @param Builder<static> \$query\n     */\n"
+
+            if (preg_match('/^[A-Z][A-Za-z0-9]*$/', $method) !== 1) {
+                throw SchemaException::invalid("scope {$name}: name must use only letters and digits");
+            }
+            $blocks[] = "    /**\n     * @param  Builder<static>  \$query\n     */\n"
                 ."    public function scope{$method}(Builder \$query): void\n"
                 ."    {\n"
                 ."        \$query->where('{$column}', {$value});\n"
@@ -609,7 +662,7 @@ final class EntitySchemaLoader
             'int', 'foreignId' => (string) (int) $equals,
             'float', 'decimal' => (string) (float) $equals,
             'bool' => ((string) $equals === '1' || $equals === 1 || (is_string($equals) && strtolower($equals) === 'true')) ? 'true' : 'false',
-            default => "'".addslashes((string) $equals)."'",
+            default => PhpLiteral::singleQuoted((string) $equals),
         };
     }
 
@@ -630,6 +683,7 @@ final class EntitySchemaLoader
 
         foreach ($raw as $entry) {
             if (is_string($entry)) {
+                self::assertIdentifier(Str::snake($entry), "{$key} column");
                 $groups[] = [Str::snake($entry)];
 
                 continue;
@@ -639,7 +693,7 @@ final class EntitySchemaLoader
                 throw SchemaException::invalid("{$key} entries must be column names or lists of columns");
             }
 
-            $groups[] = array_map(fn ($c) => is_string($c) ? Str::snake($c) : throw SchemaException::invalid("{$key} column names must be strings"), $entry);
+            $groups[] = array_map(fn ($c) => is_string($c) ? self::assertIdentifier(Str::snake($c), "{$key} column") : throw SchemaException::invalid("{$key} column names must be strings"), array_values($entry));
         }
 
         return $groups;
@@ -801,7 +855,7 @@ final class EntitySchemaLoader
      * @param  list<string>  $relations
      * @param  list<string>  $modelImports
      */
-    private function renderSchemaRelations(mixed $raw, string $module, string $entity, array &$relations, array &$modelImports): bool
+    private function renderSchemaRelations(mixed $raw, string $module, string $entity, array &$relations, array &$modelImports, string $modulesNamespace = 'App\\Modules'): bool
     {
         if ($raw === null || $raw === []) {
             return false;
@@ -831,6 +885,11 @@ final class EntitySchemaLoader
             }
 
             $method = Str::camel($name);
+
+            if (preg_match('/^[a-z][A-Za-z0-9]*$/', $method) !== 1) {
+                throw SchemaException::invalid("relation {$name}: name must use only letters and digits");
+            }
+
             $related = $item['model'] ?? null;
 
             if (! is_string($related) || $related === '') {
@@ -838,8 +897,10 @@ final class EntitySchemaLoader
             }
 
             [$relatedModule, $relatedEntity] = $this->resolveRelatedModel($related, $module);
-            $relatedFqn = "App\\Modules\\{$relatedModule}\\Models\\{$relatedEntity}";
-            $modelImports[] = $relatedFqn;
+            $relatedFqn = "{$modulesNamespace}\\{$relatedModule}\\Models\\{$relatedEntity}";
+            if ($relatedModule !== $module) {
+                $modelImports[] = $relatedFqn;
+            }
 
             $foreignKey = $item['foreignKey'] ?? Str::snake($entity).'_id';
 
@@ -847,7 +908,10 @@ final class EntitySchemaLoader
                 throw SchemaException::invalid("relation {$name}: foreignKey must be a non-empty string");
             }
 
-            $relations[] = "    public function {$method}(): \\Illuminate\\Database\\Eloquent\\Relations\\HasMany\n"
+            self::assertIdentifier($foreignKey, "relation {$name}: foreignKey");
+
+            $relations[] = "    /**\n     * @return HasMany<{$relatedEntity}, \$this>\n     */\n"
+                ."    public function {$method}(): HasMany\n"
                 ."    {\n"
                 ."        return \$this->hasMany({$relatedEntity}::class, '{$foreignKey}');\n"
                 ."    }\n";
@@ -867,13 +931,12 @@ final class EntitySchemaLoader
 
         if (str_contains($related, '.')) {
             [$relatedModule, $relatedEntity] = explode('.', $related, 2);
-            $relatedModule = ModuleName::normalize($relatedModule) ?? $relatedModule;
-            $relatedEntity = ModuleName::normalize($relatedEntity) ?? $relatedEntity;
-        } else {
-            $relatedEntity = ModuleName::normalize($relatedEntity) ?? $relatedEntity;
+            $relatedModule = ModuleName::normalize($relatedModule) ?? '';
         }
 
-        if (PhpNames::isReserved($relatedEntity)) {
+        $relatedEntity = ModuleName::normalize($relatedEntity) ?? '';
+
+        if ($relatedModule === '' || $relatedEntity === '' || PhpNames::isReserved($relatedEntity)) {
             throw SchemaException::invalid("relation model {$relatedEntity} is not allowed");
         }
 
@@ -891,6 +954,9 @@ final class EntitySchemaLoader
         if (! is_string($queryMin) || $queryMin === '' || ! is_string($queryMax) || $queryMax === '') {
             throw SchemaException::invalid("filter index {$index}: query_min and query_max must be non-empty strings");
         }
+
+        self::assertQueryParameter($queryMin, "filter index {$index}: query_min");
+        self::assertQueryParameter($queryMax, "filter index {$index}: query_max");
 
         return "        if (\$request->filled('{$queryMin}')) {\n"
             ."            \$query->where('{$column}', '>=', \$request->input('{$queryMin}'));\n"
@@ -952,9 +1018,9 @@ final class EntitySchemaLoader
 
             return [
                 'migrationLine' => '',
-                'modelBlock' => "\n    public \$incrementing = false;\n\n"
+                'modelBlock' => "\n\n    public \$incrementing = false;\n\n"
                     ."    protected \$primaryKey = '{$first}';\n\n"
-                    .'    // Composite primary key ('.implode(', ', $snaked).") — route binding uses {$first} only; see docs/SCHEMA-DSL.md.\n",
+                    .'    // Composite primary key ('.implode(', ', $snaked).") — route binding uses {$first} only; see docs/SCHEMA-DSL.md.",
                 'listLatestColumn' => 'created_at',
                 'compositeColumns' => $snaked,
                 'imports' => [],
@@ -980,14 +1046,14 @@ final class EntitySchemaLoader
         return match ($idType) {
             'uuid' => [
                 'migrationLine' => '            $table->uuid(\'id\')->primary();',
-                'modelBlock' => "\n    use HasUuids;\n",
+                'modelBlock' => "\n\n    use HasUuids;",
                 'listLatestColumn' => 'created_at',
                 'compositeColumns' => [],
                 'imports' => ['Illuminate\\Database\\Eloquent\\Concerns\\HasUuids'],
             ],
             'ulid' => [
                 'migrationLine' => '            $table->ulid(\'id\')->primary();',
-                'modelBlock' => "\n    use HasUlids;\n",
+                'modelBlock' => "\n\n    use HasUlids;",
                 'listLatestColumn' => 'created_at',
                 'compositeColumns' => [],
                 'imports' => ['Illuminate\\Database\\Eloquent\\Concerns\\HasUlids'],
@@ -1007,5 +1073,27 @@ final class EntitySchemaLoader
         }
 
         throw SchemaException::invalid($context.' must be an integer');
+    }
+
+    /**
+     * A table or column name pasted into generated PHP and SQL: letters, digits and _ only.
+     */
+    private static function assertIdentifier(string $value, string $context): string
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $value) !== 1) {
+            throw SchemaException::invalid("{$context} \"{$value}\" must use only letters, digits and _");
+        }
+
+        return $value;
+    }
+
+    /**
+     * A query-string parameter name pasted into generated PHP: letters, digits, _, - and . only.
+     */
+    private static function assertQueryParameter(string $value, string $context): void
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_.-]*$/', $value) !== 1) {
+            throw SchemaException::invalid("{$context} \"{$value}\" must use only letters, digits, _, - and .");
+        }
     }
 }

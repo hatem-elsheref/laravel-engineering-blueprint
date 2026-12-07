@@ -47,7 +47,9 @@
             <h2 id="install">Install</h2>
             <p>In an existing Laravel 12 or 13 app:</p>
 <pre><code><span class="prompt">$ </span>composer require best/laravel-engineering-blueprint
+<span class="prompt">$ </span>composer require --dev larastan/larastan:^3 pestphp/pest:^4
 <span class="prompt">$ </span>php artisan engineering:install --profile=modular</code></pre>
+            <p>Every profile also installs AI code governance: <code>AGENTS.md</code> and a guide in <code>.ai/</code> for your agents, arch tests, Larastan and Pint behind <code>composer check</code>, agent hooks, a PR size check and a commit message check. That is why Larastan and Pest come first; the installer never runs Composer and refuses without them. See <a href="reference.html#engineering-install">engineering:install</a>.</p>
             <p>The profile decides what the app gets: <code>basic</code>, <code>modular</code>, <code>saas</code> or <code>tenant-saas</code>. Not sure? Start with <code>modular</code>; you can move up later. See <a href="profiles.html">Profiles</a>.</p>
             <p>Check the environment and the recorded profile at any time:</p>
 <pre><code><span class="prompt">$ </span>php artisan engineering:about</code></pre>

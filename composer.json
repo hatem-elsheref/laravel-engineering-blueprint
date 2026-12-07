@@ -40,7 +40,8 @@
     "suggest": {
         "spatie/laravel-permission": "Required for roles and permissions (^8.0).",
         "stancl/tenancy": "Required for the tenant-saas profile (^3.10).",
-        "laravel/sanctum": "Required when blueprint.route_auth is sanctum (^4.0 or ^5.0)."
+        "laravel/sanctum": "Required when blueprint.route_auth is sanctum (^4.0 or ^5.0).",
+        "symfony/yaml": "Required for make:crud --schema and make:nested-crud --schema."
     },
     "autoload": {
         "psr-4": {

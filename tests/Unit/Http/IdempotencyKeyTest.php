@@ -3,6 +3,7 @@
 use Best\Blueprint\Http\Idempotency\IdempotencyKey;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Route;
 
 it('builds the same storage key for the same client key regardless of body', function (): void {
     $requestA = Request::create('/pay', 'POST', [], [], [], [], '{"amount":1}');
@@ -10,6 +11,20 @@ it('builds the same storage key for the same client key regardless of body', fun
 
     expect(IdempotencyKey::storageKey($requestA, 'key-1'))
         ->toBe(IdempotencyKey::storageKey($requestB, 'key-1'));
+});
+
+it('scopes the storage key to the path and the method, not only the route name', function (): void {
+    $route = fn (Request $request) => tap($request)->setRouteResolver(
+        fn () => (new Route(['POST', 'PUT', 'PATCH'], 'orders/{order}/cancel', []))->name('orders.cancel')->bind($request),
+    );
+
+    $one = $route(Request::create('/orders/1/cancel', 'POST'));
+    $two = $route(Request::create('/orders/2/cancel', 'POST'));
+    $put = $route(Request::create('/orders/1/cancel', 'PUT'));
+
+    expect(IdempotencyKey::storageKey($one, 'k'))
+        ->not->toBe(IdempotencyKey::storageKey($two, 'k'))
+        ->not->toBe(IdempotencyKey::storageKey($put, 'k'));
 });
 
 it('changes the storage key when the client idempotency key changes', function (): void {

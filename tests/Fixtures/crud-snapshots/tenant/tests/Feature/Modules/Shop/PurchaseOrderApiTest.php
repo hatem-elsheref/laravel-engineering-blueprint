@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Shop\Models\PurchaseOrder;
+use Best\Blueprint\Testing\ActsAsApiUser;
 use Best\Blueprint\Testing\InteractsWithTenancy;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 
-uses(InteractsWithTenancy::class, DatabaseMigrations::class, Best\Blueprint\Testing\ActsAsApiUser::class);
+uses(InteractsWithTenancy::class, DatabaseMigrations::class, ActsAsApiUser::class);
 
 beforeEach(function (): void {
     $this->tenant = $this->createTestTenant();
@@ -38,4 +39,3 @@ it('hides which purchase-orders exist from guests', function (): void {
 it('is not served on the central domain', function (): void {
     $this->actAsApiUser($this->user)->getJson(url('/api/purchase-orders'))->assertNotFound();
 });
-

@@ -10,10 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 final class UpdateRegion
 {
-    public function handle(Region $region, RegionData $data): Region
+    public function handle(Region $region, RegionData $regionData): Region
     {
-        return DB::transaction(function () use ($region, $data): Region {
-            $region->update($data->toArray());
+        return DB::transaction(function () use ($region, $regionData): Region {
+            $region->update($regionData->toArray());
 
             return $region->refresh();
         });

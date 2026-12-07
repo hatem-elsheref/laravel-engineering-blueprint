@@ -2,6 +2,7 @@
 
 return [
     'profile' => null, // set by php artisan engineering:install
+    'strict' => false, // true => strict models, no destructive DB commands in production, immutable dates; engineering:install sets true
     'module_path' => 'app/Modules',
     'shared_path' => 'app/Shared',
     'stub_path' => null, // null => package stubs; non-null => project override dir
@@ -65,5 +66,12 @@ return [
             'Events',
             'Jobs',
         ],
+    ],
+
+    // engineering:pr-size — the most a PR may change against its base branch (GOVERNANCE.md)
+    'pr_size' => [
+        'lines' => 300,
+        'files' => 10,
+        'exclude' => ['tests/**', '*.lock', 'package-lock.json', 'pnpm-lock.yaml', 'lang/*.json', 'database/migrations/**', 'public/build/**'], // fnmatch patterns; * crosses /
     ],
 ];

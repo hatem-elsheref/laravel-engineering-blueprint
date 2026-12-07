@@ -2,7 +2,11 @@
 
 namespace Best\Blueprint\Console;
 
+use Best\Blueprint\Console\Concerns\AsksGovernance;
 use Best\Blueprint\Flags\FlagSetup;
+use Best\Blueprint\Governance\DevPackages;
+use Best\Blueprint\Governance\GovernanceAnswers;
+use Best\Blueprint\Governance\GovernanceSetup;
 use Best\Blueprint\Permissions\PermissionsDetector;
 use Best\Blueprint\Permissions\PermissionSetup;
 use Best\Blueprint\Support\Compatibility;
@@ -15,14 +19,19 @@ use Illuminate\Console\Command;
 
 class InstallCommand extends Command
 {
-    use RendersCompatibility;
+    use AsksGovernance, RendersCompatibility;
 
     protected $signature = 'engineering:install
         {--profile= : basic, modular, saas or tenant-saas}
-        {--force : Overwrite the published config file}
+        {--force : Overwrite the published config file and back up edited governance files before updating them}
         {--permissions : Set up roles and permissions (needs spatie/laravel-permission)}
         {--allow-downgrade : Allow switching to a profile with fewer capabilities}
-        {--secure : When route_auth keys are still null, set sanctum + web auth (see docs/AUTHENTICATION.md)}';
+        {--secure : When route_auth keys are still null, set sanctum + web auth (see docs/AUTHENTICATION.md)}
+        {--agents= : Agents the team uses, comma-separated: claude, cursor, codex, gemini, copilot}
+        {--frontend= : blade, or api for a separate frontend or mobile app}
+        {--web-url=* : Web frontend origin allowed by CORS (api only)}
+        {--git-hooks : Install the commit-msg hook and set core.hooksPath}
+        {--no-git-hooks : Skip the git hooks}';
 
     protected $description = 'Set up this app with a Laravel Engineering Blueprint project profile';
 
@@ -35,6 +44,13 @@ class InstallCommand extends Command
         if (! $result->passed) {
             $this->renderCompatibility($result);
             $this->error('Install aborted: environment is not compatible.');
+
+            return self::FAILURE;
+        }
+
+        if ($this->laravel->make(DevPackages::class)->missing()) {
+            $this->error(DevPackages::MISSING);
+            $this->line('Nothing was changed.');
 
             return self::FAILURE;
         }
@@ -60,6 +76,12 @@ class InstallCommand extends Command
         }
 
         if (! $this->allowsDowngrade($profile, $writer)) {
+            return self::FAILURE;
+        }
+
+        $governance = $this->governanceAnswers();
+
+        if ($governance === null) {
             return self::FAILURE;
         }
 
@@ -104,11 +126,18 @@ class InstallCommand extends Command
             }
         }
 
+        $governanceLines = $this->laravel->make(GovernanceSetup::class)
+            ->run($governance, $profile, (bool) $this->option('force'), (bool) $this->option('permissions'));
+
+        foreach ($governanceLines as $line) {
+            $this->line($line);
+        }
+
         foreach ($this->moduleWarnings($profile) as $warning) {
             $this->warn($warning);
         }
 
-        $this->renderSummary($profile, $tenancyReady);
+        $this->renderSummary($profile, $governance, $tenancyReady);
 
         return self::SUCCESS;
     }
@@ -142,8 +171,11 @@ class InstallCommand extends Command
 
         if (! $exists || $this->option('force')) {
             if ($exists) {
-                copy($path, $path.'.bak');
-                $this->line('backed up config/blueprint.php to config/blueprint.php.bak');
+                // Never overwrite an earlier backup: a second --force would otherwise replace the user's
+                // customised config with the stock one from the first run.
+                $backup = file_exists($path.'.bak') ? $path.'.bak.'.date('YmdHis') : $path.'.bak';
+                copy($path, $backup);
+                $this->line('backed up config/blueprint.php to config/'.basename($backup));
             }
 
             $writer->publish($path);
@@ -292,7 +324,7 @@ class InstallCommand extends Command
         }
     }
 
-    private function renderSummary(Profile $profile, bool $tenancyReady = true): void
+    private function renderSummary(Profile $profile, GovernanceAnswers $governance, bool $tenancyReady = true): void
     {
         // Existing tenants and the central database need the new tables before a sync (and before any gate check).
         if ($this->option('permissions')) {
@@ -303,6 +335,7 @@ class InstallCommand extends Command
 
         $this->newLine();
         $this->info('Installed profile: '.$profile->label());
+        $this->line('✓ Governance (agents: '.implode(', ', $governance->agentNames()).')');
 
         foreach (self::ALL_CAPABILITIES as $capability) {
             if (! in_array($capability, $profile->capabilities(), true)) {

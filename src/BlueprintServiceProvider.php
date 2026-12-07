@@ -4,14 +4,18 @@ namespace Best\Blueprint;
 
 use Best\Blueprint\Support\Compatibility;
 use Best\Blueprint\Tenancy\TenancyDetector;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
@@ -43,6 +47,10 @@ class BlueprintServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app['config']->get('blueprint.strict') === true) {
+            $this->useStrictRuntime();
+        }
+
         $this->app['router']->aliasMiddleware('feature', Http\Middleware\EnsureFeatureEnabled::class);
         $this->app['router']->aliasMiddleware('idempotent', Http\Middleware\ReplayIdempotentRequests::class);
 
@@ -131,6 +139,9 @@ class BlueprintServiceProvider extends ServiceProvider
             Console\AboutCommand::class,
             Console\ArchitectureCheckCommand::class,
             Console\InstallCommand::class,
+            Console\PrSizeCommand::class,
+            Console\CheckCommand::class,
+            Console\HookCommand::class,
             Console\MakeModuleCommand::class,
             Console\MakeDtoCommand::class,
             Console\MakeActionCommand::class,
@@ -146,6 +157,13 @@ class BlueprintServiceProvider extends ServiceProvider
             Console\SettingListCommand::class,
             Console\SettingSetCommand::class,
         ]);
+    }
+
+    private function useStrictRuntime(): void
+    {
+        Model::shouldBeStrict(! $this->app->isProduction());
+        DB::prohibitDestructiveCommands($this->app->isProduction());
+        Date::use(CarbonImmutable::class);
     }
 
     /**
@@ -182,7 +200,7 @@ class BlueprintServiceProvider extends ServiceProvider
 
         $kernel = $this->app->make(Kernel::class);
 
-        foreach ([InitializeTenancyByDomain::class, PreventAccessFromCentralDomains::class] as $middleware) {
+        foreach ([InitializeTenancyByDomain::class, Http\Middleware\InitializeTenancyOnTenantDomains::class, PreventAccessFromCentralDomains::class] as $middleware) {
             $kernel->prependToMiddlewarePriority($middleware);
         }
     }

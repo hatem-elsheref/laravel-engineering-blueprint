@@ -18,6 +18,7 @@ use Best\Blueprint\Support\GeneratedPolicy;
 use Best\Blueprint\Support\ModuleName;
 use Best\Blueprint\Support\Modules;
 use Best\Blueprint\Support\PestDetector;
+use Best\Blueprint\Support\PhpDoc;
 use Best\Blueprint\Support\PhpLiteral;
 use Best\Blueprint\Support\PhpNames;
 use Best\Blueprint\Support\PhpSource;
@@ -30,6 +31,7 @@ use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use ReflectionClass;
+use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
 class MakeCrudCommand extends Command
@@ -85,6 +87,10 @@ class MakeCrudCommand extends Command
             return $this->refuse('Use --schema or --fields, not both.');
         }
 
+        if ($this->option('schema') !== null && ! class_exists(Yaml::class)) {
+            return $this->refuse('--schema needs symfony/yaml. Run: composer require symfony/yaml');
+        }
+
         $names = CrudNames::for(
             $entity,
             $module,
@@ -117,6 +123,12 @@ class MakeCrudCommand extends Command
         } catch (FieldException|SchemaException $e) {
             return $this->refuse($e->getMessage());
         }
+
+        // Eloquent saves and deletes by one key column: with a composite key the generated update and delete
+        // actions would hit every row sharing the first column.
+        if ($schemaMeta->compositePrimaryKeyColumns !== []) {
+            return $this->refuse('make:crud does not support composite primary keys (primaryKey.columns): Eloquent updates and deletes by one column, so the generated actions would change every row sharing '.$schemaMeta->compositePrimaryKeyColumns[0].'. Keep the default id and add unique: [['.implode(', ', $schemaMeta->compositePrimaryKeyColumns).']] instead.');
+        }
         $kind = $this->moduleKind(base_path($modules->path().'/'.$module.'/Provider.php'));
         $central = $kind === 'central';
         $feature = $this->option('feature');
@@ -126,6 +138,7 @@ class MakeCrudCommand extends Command
         $nestedParentNames = null;
         $nestedScopeSnippet = '';
         $nestedExtraRelations = '';
+        $nestedContext = null;
 
         if (($nested = $this->prepareNestedUnder($modules, $module, $entity, $names, $kind === 'tenant', $api, $web, $fields)) !== null) {
             if (is_string($nested)) {
@@ -136,6 +149,7 @@ class MakeCrudCommand extends Command
             $nestedParentNames = $nested['parent'];
             $nestedScopeSnippet = $nested['scope'];
             $nestedExtraRelations = $nested['relations'];
+            $nestedContext = $nested;
         }
 
         if ($feature !== null && ($error = $this->featureError((string) $feature)) !== null) {
@@ -261,9 +275,21 @@ class MakeCrudCommand extends Command
                 $nestedScopeSnippet,
                 $nestedExtraRelations,
                 $apiRouteAuth,
+                $nestedContext,
             ), $selected);
 
             foreach ($schemaMeta->enumFiles as $enumFile) {
+                $existingEnum = base_path($enumFile['path']);
+
+                // An enum another entity already generated is reused when identical, never overwritten.
+                if ($files->isFile($existingEnum)) {
+                    if ($files->get($existingEnum) === $enumFile['contents']) {
+                        continue;
+                    }
+
+                    return $this->refuse("\"{$enumFile['path']}\" already exists with other cases. Give the field its own enum name (enum: ...) or reuse the same cases. Nothing was changed.");
+                }
+
                 $generated[$enumFile['path']] = $enumFile['contents'];
             }
 
@@ -298,6 +324,22 @@ class MakeCrudCommand extends Command
         foreach ($this->expectedClasses($names, $permissions !== null, $owned, $openPolicy) as $key => [$namespace, $class, $stub]) {
             if (in_array($key, $keys, true) && ! PhpSource::declares($generated[$names->files()[$key]], $namespace, $class)) {
                 return $this->refuse($this->invalidStub($stubs->path($stub), "no {$class} class in namespace {$namespace}"));
+            }
+        }
+
+        // A nested CRUD is only safe when the requests take the parent key from the route and the controller checks
+        // that the child belongs to the parent; a published stub from before nesting has neither.
+        if ($nestedContext !== null) {
+            $checks = [
+                'store' => ['request.stub', '{{ prepareForValidation }}', 'prepareForValidation()'],
+                'update' => ['request.stub', '{{ prepareForValidation }}', 'prepareForValidation()'],
+                'controller' => [$apiEnvelope ? 'controller-api-envelope.stub' : 'controller.stub', '{{ nestedGuard }}', 'abort_unless('],
+            ];
+
+            foreach ($checks as $key => [$stub, $placeholder, $needle]) {
+                if (in_array($key, $keys, true) && ! str_contains($generated[$names->files()[$key]], $needle)) {
+                    return $this->refuse($this->invalidStub($stubs->path($stub), "no {$placeholder} placeholder, which --nested-under needs"));
+                }
             }
         }
 
@@ -528,7 +570,21 @@ class MakeCrudCommand extends Command
             }
 
             $path = lang_path("{$locale}.json");
-            $strings = is_file($path) ? (array) json_decode((string) file_get_contents($path), true) : [];
+            $strings = [];
+
+            if (is_file($path)) {
+                $decoded = json_decode((string) file_get_contents($path), true);
+
+                // Rewriting an unreadable file would drop every translation in it.
+                if (! is_array($decoded)) {
+                    $this->warn("lang/{$locale}.json is not valid JSON; its new keys were not added. Fix the file, then add them by hand.");
+
+                    continue;
+                }
+
+                $strings = $decoded;
+            }
+
             $added = 0;
 
             foreach (array_unique($keys) as $key) {
@@ -612,10 +668,13 @@ class MakeCrudCommand extends Command
      * Render every file to memory.
      *
      * @param  list<CrudField>  $fields
+     * @param  null|array{values: array{parentParameter: string, nestedGuard: string, prepareForValidation: string}, parentModel: string, parentUri: string, parentVariable: string, parentEntity: string}  $nested
      * @return array<string, string> base-relative path => contents
      */
-    private function render(StubRenderer $stubs, CrudNames $names, array $fields, ?string $feature = null, string $routeNamePrefix = '', ?CrudPermissions $permissions = null, bool $openPolicy = false, EntitySchemaMeta $schemaMeta = new EntitySchemaMeta, bool $apiEnvelope = false, string $nestedScopeSnippet = '', string $nestedExtraRelations = '', ?string $apiRouteAuth = null): array
+    private function render(StubRenderer $stubs, CrudNames $names, array $fields, ?string $feature = null, string $routeNamePrefix = '', ?CrudPermissions $permissions = null, bool $openPolicy = false, EntitySchemaMeta $schemaMeta = new EntitySchemaMeta, bool $apiEnvelope = false, string $nestedScopeSnippet = '', string $nestedExtraRelations = '', ?string $apiRouteAuth = null, ?array $nested = null): array
     {
+        $nestedValues = $nested['values'] ?? ['parentParameter' => '', 'nestedGuard' => '', 'prepareForValidation' => ''];
+        $nestedImports = $nested === null ? [] : ['Illuminate\\Database\\Eloquent\\Model'];
         $ns = $names->moduleNamespace;
         $e = $names->entity;
         $hasDate = array_filter($fields, fn (CrudField $f) => $f->kind() === 'date') !== [];
@@ -652,6 +711,24 @@ class MakeCrudCommand extends Command
             $controller['imports'] = [...$controller['imports'], 'Illuminate\\Http\\Request', 'Best\\Blueprint\\Support\\ListPerPage'];
         }
 
+        $controller['values']['parentParameter'] = $nestedValues['parentParameter'];
+        $controller['values']['nestedGuard'] = $nestedValues['nestedGuard'];
+        // update() has no authorize line before the guard, so the guard brings its own blank line.
+        $controller['values']['nestedUpdateGuard'] = $nestedValues['nestedGuard'] === '' ? '' : $nestedValues['nestedGuard']."\n";
+
+        if ($nested !== null) {
+            $controller['imports'] = [...$controller['imports'], $nested['parentModel']];
+        }
+
+        // A constrained foreign key needs a real parent row: Parent::factory(), not a random id.
+        $relatedFactories = [];
+
+        foreach ($fields as $field) {
+            if ($this->relatedFactory($field) !== null) {
+                $relatedFactories[(string) $field->relatedModelFqn] = true;
+            }
+        }
+
         $resourceFields = array_values(array_filter($fields, fn (CrudField $f): bool => ! $f->resourceHidden));
         $updateAbility = "'update', \$this->route('{$names->parameter}')";
 
@@ -667,7 +744,7 @@ class MakeCrudCommand extends Command
             $modelImports[] = 'Illuminate\\Database\\Eloquent\\SoftDeletes';
         }
 
-        if ($schemaMeta->modelRelations !== '' || $nestedExtraRelations !== '') {
+        if (str_contains($schemaMeta->modelRelations, '): BelongsTo') || $nestedExtraRelations !== '') {
             $modelImports[] = 'Illuminate\\Database\\Eloquent\\Relations\\BelongsTo';
         }
 
@@ -694,9 +771,9 @@ class MakeCrudCommand extends Command
             $paths['model'] => $render('model.stub', "{$ns}\\Models", $modelImports, [
                 'fillable' => $this->lines($fields, fn (CrudField $f) => "'{$f->column}',", 8),
                 'casts' => $this->casts($fields),
-                'relations' => trim(($owner?->modelRelation() ?? '').$schemaMeta->modelRelations.$nestedExtraRelations),
+                'relations' => $this->members($owner?->modelRelation() ?? '', $schemaMeta->modelRelations, $nestedExtraRelations),
                 'modelScopes' => $schemaMeta->modelScopes,
-                'softDeletesUse' => $schemaMeta->softDeletes ? "\n    use SoftDeletes;\n" : '',
+                'softDeletesUse' => $schemaMeta->softDeletes ? "\n\n    use SoftDeletes;" : '',
                 'modelPrimaryKeyBlock' => $schemaMeta->modelPrimaryKeyBlock,
             ]),
             $paths['migration'] => $stubs->render('migration.stub', $common + [
@@ -705,27 +782,29 @@ class MakeCrudCommand extends Command
                 'migrationExtras' => $this->migrationExtras($schemaMeta, $fields),
             ]),
             $paths['factory'] => $render('factory.stub', "Database\\Factories\\{$names->module}", [
-                $model, 'Illuminate\\Database\\Eloquent\\Factories\\Factory', ...$date, ...$user,
+                $model, 'Illuminate\\Database\\Eloquent\\Factories\\Factory', ...$date, ...$enumImports, ...$user, ...array_keys($relatedFactories),
             ], [
-                'definition' => ($owner?->factoryLine() ?? '').$this->lines($fields, fn (CrudField $f) => "'{$f->column}' => {$f->factory()},", 12),
+                'definition' => ($owner?->factoryLine() ?? '').$this->lines($fields, fn (CrudField $f) => "'{$f->column}' => ".($this->relatedFactory($f) ?? $f->factory()).',', 12),
             ]),
             $paths['store'] => $render('request.stub', "{$ns}\\Requests", [
-                $model, 'Illuminate\\Foundation\\Http\\FormRequest', ...$requestImports,
+                $model, 'Illuminate\\Foundation\\Http\\FormRequest', ...$requestImports, ...$nestedImports,
             ], [
                 'class' => "Store{$e}Request",
                 'ability' => "'create', {$e}::class",
                 'rules' => $this->rules($fields, $names, false),
+                'prepareForValidation' => $nestedValues['prepareForValidation'],
             ]),
             $paths['update'] => $owner === null
                 ? $render('request.stub', "{$ns}\\Requests", [
-                    'Illuminate\\Foundation\\Http\\FormRequest', ...$requestImports,
-                ], ['class' => "Update{$e}Request", 'ability' => $updateAbility, 'rules' => $this->rules($fields, $names, true)])
+                    'Illuminate\\Foundation\\Http\\FormRequest', ...$requestImports, ...$nestedImports,
+                ], ['class' => "Update{$e}Request", 'ability' => $updateAbility, 'rules' => $this->rules($fields, $names, true), 'prepareForValidation' => $nestedValues['prepareForValidation']])
                 : $render('request-update-owned.stub', "{$ns}\\Requests", [
                     'Illuminate\\Auth\\Access\\Response', 'Illuminate\\Foundation\\Http\\FormRequest', 'Illuminate\\Support\\Facades\\Gate',
-                ], ['class' => "Update{$e}Request", 'ability' => $updateAbility, 'rules' => $this->rules($fields, $names, true)]),
+                ], ['class' => "Update{$e}Request", 'ability' => $updateAbility, 'rules' => $this->rules($fields, $names, true), 'prepareForValidation' => '']),
             $paths['data'] => $render('crud-data.stub', "{$ns}\\Data", [
-                "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request", ...$date,
+                "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request", ...$date, ...$enumImports,
             ], [
+                'constructorDoc' => PhpDoc::arrayParams(array_map(fn (CrudField $f): array => [$f->type, $f->property], $fields), 'list<string>'),
                 'properties' => $this->lines($fields, fn (CrudField $f) => "public {$f->type} \${$f->property},", 8),
                 'arguments' => $this->lines($fields, fn (CrudField $f) => "{$f->property}: {$f->fromRequest()},", 12),
                 'array' => $this->lines($fields, fn (CrudField $f) => "'{$f->column}' => \$this->{$f->property},", 12),
@@ -743,6 +822,7 @@ class MakeCrudCommand extends Command
                     'Illuminate\\Contracts\\Pagination\\LengthAwarePaginator',
                     'Best\\Blueprint\\Support\\ListPerPage',
                     ...($schemaMeta->hasQueryFilters || $nestedScopeSnippet !== '' ? ['Illuminate\\Http\\Request'] : []),
+                    ...$nestedImports,
                     ...$user,
                 ],
                 [
@@ -756,9 +836,8 @@ class MakeCrudCommand extends Command
                 $data, $model, "{$ns}\\Queries\\List{$names->plural}",
                 "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request",
                 "{$ns}\\Resources\\{$e}Resource",
-                'Illuminate\\Http\\JsonResponse', 'Illuminate\\Http\\Resources\\Json\\AnonymousResourceCollection',
-                'Illuminate\\Http\\Response', 'Illuminate\\Support\\Facades\\Gate',
-                ...($apiEnvelope ? ['Best\\Blueprint\\Http\\ApiResponse'] : []),
+                'Illuminate\\Http\\JsonResponse', 'Illuminate\\Http\\Response', 'Illuminate\\Support\\Facades\\Gate',
+                ...($apiEnvelope ? ['Best\\Blueprint\\Http\\ApiResponse'] : ['Illuminate\\Http\\Resources\\Json\\AnonymousResourceCollection']),
                 ...$controller['imports'],
             ], $controller['values']),
             $paths['resource'] => $render('resource.stub', "{$ns}\\Resources", [
@@ -778,16 +857,26 @@ class MakeCrudCommand extends Command
                     ...($names->tenant
                         ? [$model, 'App\\Models\\User', 'Best\\Blueprint\\Testing\\InteractsWithTenancy', 'Illuminate\\Foundation\\Testing\\DatabaseMigrations']
                         : [$model, 'App\\Models\\User', 'Illuminate\\Foundation\\Testing\\RefreshDatabase']),
+                    'Best\\Blueprint\\Testing\\ActsAsApiUser',
                     ...($feature === null ? [] : ['Best\\Blueprint\\Features\\FeatureAdmin']),
                     ...($permissions === null ? [] : ['Best\\Blueprint\\Testing\\InteractsWithPermissions']),
+                    ...($nested === null ? [] : [$nested['parentModel']]),
                 ]),
-                'validation' => $this->validationTest($names, $fields),
+                'validation' => $this->validationTest($names, $nested === null ? $fields : array_values(array_filter(
+                    $fields,
+                    // The parent key comes from the route, so it is never a validation error.
+                    fn (CrudField $f): bool => $f->relatedModelFqn !== $nested['parentModel'],
+                ))),
                 'featureSetup' => $feature === null ? '' : "    app(FeatureAdmin::class)->enable('{$feature}');\n",
                 'featureTest' => $feature === null ? '' : $this->featureTest($names, $feature),
-                'factoryOwner' => OwnedCrud::factoryOwner($owner !== null),
+                'factoryOwner' => $nested === null ? OwnedCrud::factoryOwner($owner !== null) : "->for(\$this->{$nested['parentVariable']})",
                 'apiSanctumSetup' => $apiRouteAuth === 'auth:sanctum' ? "    \$this->lebApiSanctum = true;\n" : '',
             ] + CrudPermissions::testValues($permissions, web: false)),
         ];
+
+        if ($nested !== null) {
+            $files[$paths['test']] = $this->nestApiTest($files[$paths['test']], $names, $nested);
+        }
 
         $web = [
             'viewPath' => $names->viewPath(),
@@ -847,6 +936,17 @@ class MakeCrudCommand extends Command
         sort($classes);
 
         return implode('', array_map(fn (string $c) => "use {$c};\n", $classes));
+    }
+
+    /**
+     * Model members for {{ relations }}: each block after one blank line.
+     */
+    private function members(string ...$blocks): string
+    {
+        return implode('', array_map(
+            fn (string $block): string => "\n".trim($block, "\n")."\n",
+            array_filter($blocks, fn (string $block): bool => trim($block) !== ''),
+        ));
     }
 
     /**
@@ -946,6 +1046,48 @@ class MakeCrudCommand extends Command
             ."        ->assertUnprocessable()\n"
             .'        ->assertJsonValidationErrors(['.implode(', ', $required)."]);\n"
             ."});\n";
+    }
+
+    /**
+     * Parent::factory() for a constrained foreign key whose model exists, so factory rows satisfy the constraint.
+     */
+    private function relatedFactory(CrudField $field): ?string
+    {
+        if ($field->kind() !== 'foreignId' || $field->referencesTable === null || $field->relatedModelFqn === null
+            || $field->relatedModelShort === null || ! class_exists($field->relatedModelFqn)
+            || ! method_exists($field->relatedModelFqn, 'factory')) {
+            return null;
+        }
+
+        return "{$field->relatedModelShort}::factory()";
+    }
+
+    /**
+     * Point a rendered API test at the nested URL (/api/<parent>/{id}/<uri>) and give it a parent record.
+     *
+     * @param  array{parentModel: string, parentUri: string, parentVariable: string, parentEntity: string}  $nested
+     */
+    private function nestApiTest(string $test, CrudNames $names, array $nested): string
+    {
+        $uri = preg_quote($names->uri, '/');
+        $base = "/api/{$nested['parentUri']}/{\$this->{$nested['parentVariable']}->id}/{$names->uri}";
+
+        // '/api/<uri>...' has no interpolation; it becomes a double-quoted string so the parent id can go in.
+        $test = (string) preg_replace_callback(
+            "/'\\/api\\/{$uri}((?:\\/[^'\"\$\\\\]*)?)'/",
+            fn (array $m): string => '"'.$base.$m[1].'"',
+            $test,
+        );
+        $test = (string) preg_replace_callback("/\"\\/api\\/{$uri}(?=[\\/\"])/", fn (): string => '"'.$base, $test);
+
+        $userLine = "    \$this->user = User::factory()->create();\n";
+        $position = strpos($test, $userLine);
+
+        if ($position !== false) {
+            $test = substr_replace($test, $userLine."    \$this->{$nested['parentVariable']} = {$nested['parentEntity']}::factory()->create();\n", $position, strlen($userLine));
+        }
+
+        return $test;
     }
 
     private function takenRouteName(string $name): ?string
@@ -1264,7 +1406,7 @@ class MakeCrudCommand extends Command
 
     /**
      * @param  list<CrudField>  $fields
-     * @return null|array{fields: list<CrudField>, parent: CrudNames, scope: string, relations: string}|string
+     * @return null|array{fields: list<CrudField>, parent: CrudNames, scope: string, relations: string, values: array{parentParameter: string, nestedGuard: string, prepareForValidation: string}, parentModel: string, parentUri: string, parentVariable: string, parentEntity: string}|string
      */
     private function prepareNestedUnder(
         Modules $modules,
@@ -1288,6 +1430,10 @@ class MakeCrudCommand extends Command
 
         if ($web) {
             return '--nested-under cannot be combined with --web.';
+        }
+
+        if ($this->option('owned')) {
+            return '--nested-under cannot be combined with --owned yet: the owner scope and the parent scope would both have to apply.';
         }
 
         $parentEntity = ModuleName::normalize((string) $parentInput);
@@ -1339,15 +1485,31 @@ class MakeCrudCommand extends Command
 
         $relationMethod = Str::camel($parentEntity);
         $parentModel = "{$modules->namespace()}\\{$module}\\Models\\{$parentEntity}";
-        $relations = "\n\n    public function {$relationMethod}(): BelongsTo\n    {\n        return \$this->belongsTo({$parentEntity}::class);\n    }\n";
+        $relations = "    /**\n     * @return BelongsTo<{$parentEntity}, \$this>\n     */\n"
+            ."    public function {$relationMethod}(): BelongsTo\n    {\n        return \$this->belongsTo({$parentEntity}::class);\n    }\n";
 
-        $scope = "\n        \$query->where('{$fkColumn}', \$request->route('{$parentNames->parameter}'));";
+        // The parent is bound in every controller action (a missing parent is a 404), so the route parameter is
+        // usually the model; the key is taken either way.
+        $parentKey = '$parent instanceof Model ? $parent->getKey() : $parent';
+        $scope = "\n        \$parent = \$request->route('{$parentNames->parameter}');\n        \$query->where('{$fkColumn}', {$parentKey});\n";
+        $parentVariable = Str::camel($parentEntity);
 
         return [
             'fields' => $fields,
             'parent' => $parentNames,
             'scope' => $scope,
             'relations' => $relations,
+            'values' => [
+                'parentParameter' => "{$parentEntity} \${$parentVariable}, ",
+                // The child must belong to the parent in the URL; BelongsTo::is() compares keys without a query.
+                'nestedGuard' => "        abort_unless(\${$names->variable}->{$relationMethod}()->is(\${$parentVariable}), 404);\n",
+                // The foreign key always comes from the route, never from the body.
+                'prepareForValidation' => "\n    protected function prepareForValidation(): void\n    {\n        \$parent = \$this->route('{$parentNames->parameter}');\n\n        \$this->merge(['{$fkColumn}' => {$parentKey}]);\n    }\n",
+            ],
+            'parentModel' => $parentModel,
+            'parentUri' => $parentNames->uri,
+            'parentVariable' => $parentVariable,
+            'parentEntity' => $parentEntity,
         ];
     }
 

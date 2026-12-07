@@ -12,8 +12,10 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Picks the request's language from blueprint.locales: API → Accept-Language; web → the visitor's
- * choice (session); then the app.language setting; otherwise the app default stays.
+ * Picks the request's language from blueprint.locales: the visitor's choice (session), when there is one;
+ * then, for API and JSON requests, Accept-Language; then the app.language setting; otherwise the app default.
+ * JSON calls from a web page (axios, fetch) carry the session, so they follow the language the visitor
+ * picked; stateless clients (mobile, tokens) have no session and use Accept-Language.
  */
 final class SetLocale
 {
@@ -22,9 +24,8 @@ final class SetLocale
         $locales = array_values(array_filter((array) config('blueprint.locales', ['en']), 'is_string'));
         $api = $request->expectsJson() || $request->is('api/*');
 
-        $locale = $api
-            ? $this->fromHeader((string) $request->header('Accept-Language'), $locales)
-            : $this->fromSession($request, $locales);
+        $locale = $this->fromSession($request, $locales)
+            ?? ($api ? $this->fromHeader((string) $request->header('Accept-Language'), $locales) : null);
 
         // Always set it (also the default), so a long-running worker never keeps the last request's language.
         app()->setLocale($locale ?? $this->fromSetting($locales) ?? (string) app('blueprint.default_locale'));
@@ -41,6 +42,11 @@ final class SetLocale
 
         foreach (array_filter(array_map('trim', explode(',', $header))) as $i => $part) {
             [$tag, $q] = array_pad(explode(';q=', str_replace(' ', '', $part)), 2, '1');
+            // q=0 means "not acceptable" (RFC 9110 §12.4.2).
+            if ((float) $q <= 0) {
+                continue;
+            }
+
             $wanted[] = [strtolower(str_replace('_', '-', $tag)), (float) $q, $i];
         }
 

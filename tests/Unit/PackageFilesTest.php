@@ -22,9 +22,16 @@ it('normalizes installed versions', function (?string $installed, string $expect
 it('keeps development files out of the Composer package', function () {
     $attributes = file_get_contents(__DIR__.'/../../.gitattributes');
 
-    foreach (['/docs', '/kit', '/tests', '/bin', '/rules.md', '/phpunit.xml', '/.superpowers', '/blueprint.manifest.json'] as $path) {
+    foreach (['/docs', '/tests', '/bin', '/rules.md', '/phpunit.xml', '/.superpowers', '/blueprint.manifest.json'] as $path) {
         expect($attributes)->toMatch('#^'.preg_quote($path, '#').'\s+export-ignore$#m');
     }
+});
+
+it('ships the kit that engineering:install copies', function () {
+    $attributes = file_get_contents(__DIR__.'/../../.gitattributes');
+
+    expect($attributes)->not->toMatch('#^/kit/?\s+export-ignore$#m')
+        ->not->toMatch('#^/kit/(guide|adapters|checks)\S*\s+export-ignore$#m');
 });
 
 it('declares the framework it depends on', function () {
@@ -40,12 +47,15 @@ it('documents the current version in the changelog', function () {
 
 it('ships only what an app needs', function () {
     $process = Process::fromShellCommandline(
-        'git archive --format=tar --worktree-attributes "$(git write-tree)" | tar -t | cut -d/ -f1 | sort -u',
+        'git archive --format=tar --worktree-attributes "$(git write-tree)" | tar -t | cut -d/ -f1-2 | sort -u',
         __DIR__.'/../..',
     );
     $process->mustRun();
-    $shipped = array_values(array_filter(explode("\n", trim($process->getOutput()))));
+    $paths = array_filter(explode("\n", trim($process->getOutput())));
+    $shipped = array_values(array_unique(array_map(fn (string $path): string => strtok($path, '/'), $paths)));
+    $kit = array_values(array_filter($paths, fn (string $path): bool => preg_match('#^kit/[^/]+$#', $path) === 1));
 
-    expect($shipped)->toContain('src', 'config', 'stubs', 'lang', 'routes', 'phpstan', 'composer.json', 'README.md', 'CHANGELOG.md', 'UPGRADE.md')
-        ->not->toContain('tests', 'docs', 'kit', 'bin', '.github', 'phpstan.neon', 'pint.json', 'rules.md');
+    expect($shipped)->toContain('src', 'config', 'stubs', 'lang', 'routes', 'phpstan', 'kit', 'composer.json', 'README.md', 'CHANGELOG.md', 'UPGRADE.md')
+        ->not->toContain('tests', 'docs', 'bin', '.github', 'phpstan.neon', 'pint.json', 'rules.md')
+        ->and($kit)->toEqualCanonicalizing(['kit/adapters', 'kit/checks', 'kit/guide']);
 });

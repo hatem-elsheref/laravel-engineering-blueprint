@@ -8,12 +8,51 @@ use Best\Blueprint\Tests\SpatieTenancyTestCase;
 use Best\Blueprint\Tests\SpatieTestCase;
 use Best\Blueprint\Tests\TenancyTestCase;
 use Best\Blueprint\Tests\TestCase;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
 
-pest()->extend(TestCase::class)->in('Feature', 'Unit');
-pest()->extend(TenancyTestCase::class)->in('Tenancy');
-pest()->extend(SpatieTestCase::class)->in('Permissions');
-pest()->extend(SpatieTenancyTestCase::class)->in('PermissionsTenancy');
+pest()->extend(TestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('Feature', 'Unit');
+pest()->extend(TenancyTestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('Tenancy');
+pest()->extend(SpatieTestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('Permissions');
+pest()->extend(SpatieTenancyTestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('PermissionsTenancy');
+
+/*
+ * engineering:install writes governance into the testbench app on every run. The files the skeleton ships
+ * are read once, before any test, and put back after each test; everything governance adds is deleted.
+ */
+const TESTBENCH_APP = __DIR__.'/../vendor/orchestra/testbench-core/laravel';
+
+$GLOBALS['testbenchOriginals'] ??= array_map(
+    fn (string $path): ?string => is_file(TESTBENCH_APP.'/'.$path) ? (string) file_get_contents(TESTBENCH_APP.'/'.$path) : null,
+    array_combine($shipped = ['composer.json', '.gitignore', '.env.example', 'config/cors.php'], $shipped),
+);
+
+if (isset(json_decode((string) $GLOBALS['testbenchOriginals']['composer.json'], true)['scripts']['check'])) {
+    throw new RuntimeException('The testbench composer.json already has scripts.check: an earlier run left governance behind. Restore '.TESTBENCH_APP.'/composer.json first.');
+}
+
+function removeGovernanceFiles(): void
+{
+    $files = new Filesystem;
+
+    foreach (['.ai', '.claude', '.cursor', '.git', '.github', '.githooks', 'tests/Arch', 'laravel-engineering-blueprint'] as $directory) {
+        $files->deleteDirectory(TESTBENCH_APP.'/'.$directory);
+    }
+
+    $files->delete(array_map(fn (string $path): string => TESTBENCH_APP.'/'.$path, [
+        'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'phpstan.neon', 'pint.json', 'phpunit.xml', '.env',
+    ]));
+
+    foreach ($GLOBALS['testbenchOriginals'] as $path => $contents) {
+        $absolute = TESTBENCH_APP.'/'.$path;
+
+        if ($contents === null) {
+            $files->delete($absolute);
+        } elseif (! is_file($absolute) || file_get_contents($absolute) !== $contents) {
+            file_put_contents($absolute, $contents);
+        }
+    }
+}
 
 /** Feature/setting tables from the package's own migration stubs, on the current default connection. */
 function createFlagTables(): void

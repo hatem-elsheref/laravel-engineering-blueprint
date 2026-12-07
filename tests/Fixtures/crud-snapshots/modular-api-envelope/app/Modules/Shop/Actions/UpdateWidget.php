@@ -10,10 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 final class UpdateWidget
 {
-    public function handle(Widget $widget, WidgetData $data): Widget
+    public function handle(Widget $widget, WidgetData $widgetData): Widget
     {
-        return DB::transaction(function () use ($widget, $data): Widget {
-            $widget->update($data->toArray());
+        return DB::transaction(function () use ($widget, $widgetData): Widget {
+            $widget->update($widgetData->toArray());
 
             return $widget->refresh();
         });

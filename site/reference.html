@@ -45,13 +45,17 @@
             </ul>
 
             <h2 id="commands">Commands</h2>
-            <p>The package registers 13 Artisan commands. Every refusal prints one error line and exits with status 1; generators write nothing when they refuse.</p>
+            <p>The package registers 20 Artisan commands. Every refusal prints one error line and exits with status 1; generators write nothing when they refuse.</p>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th scope="col">Command</th><th scope="col">Description</th></tr></thead>
                     <tbody>
                         <tr><td><a href="#engineering-about"><code>engineering:about</code></a></td><td>Show Laravel Engineering Blueprint version and environment compatibility</td></tr>
+                        <tr><td><a href="#engineering-architecture"><code>engineering:architecture</code></a></td><td>Scan modules for cross-module imports (MODULE-BOUNDARIES)</td></tr>
                         <tr><td><a href="#engineering-install"><code>engineering:install</code></a></td><td>Set up this app with a Laravel Engineering Blueprint project profile</td></tr>
+                        <tr><td><a href="#engineering-check"><code>engineering:check</code></a></td><td>Run the project checks, or only those for the changed files</td></tr>
+                        <tr><td><a href="#engineering-hook"><code>engineering:hook</code></a></td><td>Run an agent or git hook: stop, format or commit-msg</td></tr>
+                        <tr><td><a href="#engineering-pr-size"><code>engineering:pr-size</code></a></td><td>Check that the change against the base branch is small enough to review</td></tr>
                         <tr><td><a href="#make-module"><code>make:module</code></a></td><td>Create a business module in app/Modules and register its provider</td></tr>
                         <tr><td><a href="#make-dto"><code>make:dto</code></a></td><td>Create a Data class (typed, immutable) in a module</td></tr>
                         <tr><td><a href="#make-action"><code>make:action</code></a></td><td>Create an Action (one business operation) in a module</td></tr>
@@ -89,23 +93,62 @@
                 </ul>
             </section>
 
+            <section class="index-card" aria-labelledby="engineering-check">
+                <h3 class="index-card__title" id="engineering-check">engineering:check</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:check [--dirty]</code></pre>
+                <p>Without <code>--dirty</code> it runs <code>composer check</code>. With <code>--dirty</code> it runs <code>vendor/bin/pint --test --dirty</code>, then <code>vendor/bin/phpstan analyse --no-progress --memory-limit=1G</code> on the changed files under the <code>paths:</code> of <code>phpstan.neon</code> (or <code>phpstan.neon.dist</code>, else <code>app/</code>), after <code>--</code> (skipped when there are none), so changed tests, routes and config are not analysed, then <code>vendor/bin/pest --dirty</code>. Changed files come from <code>git status --porcelain</code>, untracked included; renames use the new path and deleted files are left out. The steps run without the variables artisan loaded from <code>.env</code> (as <code>artisan test</code> does), so <code>phpunit.xml</code>'s <code>&lt;env&gt;</code> applies. With <code>--dirty</code> the whole command has 120 s; the full check has no timeout. This is what <code>composer check:dirty</code> and the agent Stop hook run.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">Success</span> Exit 0 — every step passed.</li>
+                    <li><span class="stamp">Refused</span> Exit code of the first failing step — later steps do not run.</li>
+                    <li><span class="stamp">Refused</span> Exit 1 — <code>Check timed out after 120 s.</code> (after the step's output so far) or <code>git failed: &lt;message&gt;</code>.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-hook">
+                <h3 class="index-card__title" id="engineering-hook">engineering:hook</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:hook stop|format|commit-msg [FILE] [--agent=claude|cursor]</code></pre>
+                <p>Run by the installed hooks, not by hand. <code>stop</code> allows the stop when <code>git status</code> shows no PHP changes; otherwise it runs <code>engineering:check --dirty</code> and, when that fails, sends the last 60 lines of output plus <code>Fix these, then finish.</code> After 3 blocked stops in a row the 4th is let through and the counter in <code>.ai/.stop-blocks</code> (shared by parallel sessions, no lock) resets; for Claude it then prints only <code>{"systemMessage": "Checks still failing after 3 blocked stops. The agent stopped anyway:…"}</code> so the user sees it, and for Cursor <code>{}</code>; a passing check, or Claude's <code>stop_hook_active: false</code> or Cursor's <code>loop_count: 0</code>, resets it too. The escape keeps a hash of the failing output (timings left out): a new chain with the same failure is let through at once, Claude printing <code>{"systemMessage": "Checks still failing, as when the agent last stopped after 3 blocked stops. The agent stopped anyway:…"}</code>; a pass clears the hash. Cursor is checked only when its <code>status</code> is <code>completed</code> (or missing). When the app cannot boot, artisan exits with another code and the hook does not block; the full check and CI catch it. <code>format</code> reads the edited path from stdin JSON (<code>tool_input.file_path</code> for Claude, <code>file_path</code> for Cursor) and runs <code>vendor/bin/pint</code> on it only when it is a <code>*.php</code> file inside the project and not under <code>vendor/</code>, <code>node_modules/</code> or <code>storage/</code>. <code>commit-msg FILE</code> checks the message: type and optional scope, at most 72 characters, no trailing period, a blank line before the body, body lines at most 72. Comment lines, the scissors section, trailing <code>Co-Authored-By:</code>/<code>Signed-off-by:</code> trailers and git's own <code>Merge</code>, <code>Revert</code>, <code>fixup!</code>, <code>squash!</code>, <code>amend!</code> subjects are not checked.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">Success</span> Exit 0 — stop allowed, file formatted (or skipped), or message valid. Cursor's <code>stop</code> always exits 0 and prints <code>{"followup_message": "…"}</code> or <code>{}</code>.</li>
+                    <li><span class="stamp">Refused</span> Exit 2 — Claude stop blocked; the failing output goes to stderr.</li>
+                    <li><span class="stamp">Refused</span> Exit 1 — commit message errors (one per line), a missing message file, or an unknown event or agent.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-pr-size">
+                <h3 class="index-card__title" id="engineering-pr-size">engineering:pr-size</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:pr-size [--base=REF] [--lines=N] [--files=N]</code></pre>
+                <p>Counts added plus deleted lines and changed files against the merge base of <code>--base</code> and <code>HEAD</code>. Without <code>--base</code> it uses <code>origin/main</code>, else the remote's default branch (<code>origin/HEAD</code>), else <code>main</code>, else <code>master</code>. Committed, staged, unstaged and untracked changes all count. A rename counts once; a binary file counts as one file with 0 lines. Paths matching <code>blueprint.pr_size.exclude</code> (<code>fnmatch</code>, <code>*</code> also matches <code>/</code>) are skipped. <code>--lines</code> and <code>--files</code> override the config limits.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">Success</span> Exit 0 — within the limits; prints <code>PR size: N lines, M files (limit 300 / 10).</code></li>
+                    <li><span class="stamp">Refused</span> Exit 1 — over a limit; prints the count and the counted files.</li>
+                    <li><span class="stamp">Refused</span> Exit 2 — no default base (<code>No base found: tried origin/main, origin/HEAD, main and master. Fetch one or pass --base.</code>), base not found (or no merge base), <code>git</code> itself failed (<code>git failed: &lt;message&gt;</code>), or a limit that is not a positive integer.</li>
+                </ul>
+            </section>
+
             <section class="index-card" aria-labelledby="engineering-install">
                 <h3 class="index-card__title" id="engineering-install">engineering:install</h3>
-<pre><code><span class="prompt">$ </span>php artisan engineering:install [--profile=PROFILE] [--force] [--allow-downgrade] [--permissions]</code></pre>
+<pre><code><span class="prompt">$ </span>php artisan engineering:install [--profile=PROFILE] [--force] [--allow-downgrade] [--permissions] [--agents=LIST] [--frontend=blade|api] [--web-url=URL]... [--git-hooks|--no-git-hooks]</code></pre>
                 <div class="table-wrap">
                     <table>
                         <thead><tr><th scope="col">Option</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
                         <tbody>
                             <tr><td><code>--profile=</code></td><td><code>basic</code>, <code>modular</code>, <code>saas</code> or <code>tenant-saas</code></td><td>Asked interactively. Non-interactive: the recorded profile, else <code>blueprint.default_profile</code>, else <code>modular</code></td></tr>
-                            <tr><td><code>--force</code></td><td>Overwrite the published config file (old one kept as <code>config/blueprint.php.bak</code>); also allows a downgrade</td><td>off</td></tr>
+                            <tr><td><code>--force</code></td><td>Overwrite the published config file (old one kept as <code>config/blueprint.php.bak</code>); also allows a downgrade, and replaces governance files you edited after backing each one up to <code>&lt;path&gt;.bak</code></td><td>off</td></tr>
                             <tr><td><code>--allow-downgrade</code></td><td>Allow switching to a profile with fewer capabilities</td><td>off</td></tr>
                             <tr><td><code>--permissions</code></td><td>Set up roles and permissions: creates the <code>Permissions</code> definitions class (and <code>CentralPermissions</code> in tenant-saas), spatie's migration (also in <code>database/migrations/tenant</code> in tenant-saas) and adds <code>HasRoles</code> to <code>App\Models\User</code>. Refused without <code>spatie/laravel-permission</code> 8 or later, and in spatie's teams mode; safe to re-run. Then run <code>php artisan migrate</code>; a tenant-saas app with existing tenants also runs <code>php artisan tenants:migrate</code>, <code>permissions:sync</code> and <code>permissions:sync --central</code></td><td>off</td></tr>
+                            <tr><td><code>--agents=</code></td><td>Agents the team uses, comma-separated: <code>claude</code>, <code>cursor</code>, <code>codex</code>, <code>gemini</code>, <code>copilot</code>. Only their adapter files are written</td><td>recorded, else <code>claude,cursor</code></td></tr>
+                            <tr><td><code>--frontend=</code></td><td><code>blade</code> writes the <code>views.md</code> guide topic; <code>api</code> writes <code>api.md</code> and <code>config/cors.php</code>, allowing no origin until web origins are given</td><td>recorded, else <code>blade</code></td></tr>
+                            <tr><td><code>--web-url=</code></td><td>A web frontend origin (repeatable; <code>api</code> only). Absolute <code>https://</code>; <code>http://</code> only for <code>localhost</code> and <code>*.test</code>. Comma-separated values are split; wildcard hosts are refused. Writes <code>CORS_ALLOWED_ORIGINS</code> to <code>.env</code>, the same public origins to <code>.env.example</code>, and <code>config/cors.php</code> with credentials only when every origin shares the <code>app.url</code> root domain (three labels under a public suffix such as <code>co.uk</code>; an IP only with the same IP)</td><td>recorded, else none</td></tr>
+                            <tr><td><code>--git-hooks</code> / <code>--no-git-hooks</code></td><td>Write <code>.githooks/commit-msg</code> and run <code>git config core.hooksPath .githooks</code> when the app root is a git repository. A hooks path already set (for example <code>.husky</code>) is kept, and so is git's default when <code>.git/hooks</code> holds a hook that is not a <code>.sample</code> (<code>edit by hand: .git/hooks has hooks; add .githooks/commit-msg to your hook manager</code>). Asked first, because it changes local git config</td><td>recorded, else yes</td></tr>
                         </tbody>
                     </table>
                 </div>
-                <p>Records the profile in <code>config/blueprint.php</code> (publishes it when missing), clears a cached config, and in <code>saas</code>/<code>tenant-saas</code> generates the feature and setting definitions and migrations; in <code>tenant-saas</code> it also sets up stancl/tenancy.</p>
+                <p>Records the profile in <code>config/blueprint.php</code> (publishes it when missing), clears a cached config, and in <code>saas</code>/<code>tenant-saas</code> generates the feature and setting definitions and migrations; in <code>tenant-saas</code> it also sets up stancl/tenancy. Every profile also installs AI code governance (see package <code>docs/GOVERNANCE.md</code>): <code>AGENTS.md</code>, the guide and skills in <code>.ai/</code>, the chosen agents' adapters and hooks, <code>tests/Arch/StandardTest.php</code> (plus an <code>Arch</code> testsuite in <code>phpunit.xml</code>), <code>phpstan.neon</code>, <code>pint.json</code>, <code>.github/workflows/blueprint.yml</code> (PHP version from <code>composer.json</code>; builds the front-end assets when there is a <code>package.json</code>, then runs <code>composer check</code>, <code>engineering:pr-size</code> and the commit-message check on every PR commit), the PR template, the <code>check</code>, <code>check:dirty</code> and <code>pr-size</code> Composer scripts, and <code>'strict' =&gt; true</code>. Files you edited are kept (<code>kept (edited): &lt;path&gt;</code>); files it did not write get a marked block, merged hooks or an <code>edit by hand:</code> line. The answers are recorded in <code>.ai/answers.json</code> as the next run's defaults. Commit <code>.ai/</code>; only <code>.ai/.stop-blocks</code> is ignored, so the answers and the manifest are shared by the team. Owned guide, skill and adapter files that a changed answer no longer needs are removed (<code>removed &lt;path&gt;</code>), or kept when edited (<code>edit by hand: &lt;path&gt; (no longer used)</code>); an <code>AGENTS.md</code> it could not update that still lists a removed topic gets <code>edit by hand: AGENTS.md (lists &lt;path&gt;, which was removed)</code>; marked blocks and merged hooks of a dropped agent stay for you to remove.</p>
                 <ul class="outcomes">
                     <li><span class="stamp">Refused</span> <code>Install aborted: environment is not compatible.</code></li>
+                    <li><span class="stamp">Refused</span> <code>Governance needs dev packages. Run: composer require --dev larastan/larastan:^3 pestphp/pest:^4</code>, then <code>Nothing was changed.</code></li>
+                    <li><span class="stamp">Refused</span> An unknown agent or frontend, a web URL that is not https (<code>http://</code> only for <code>localhost</code> and <code>*.test</code>), or <code>--web-url</code> without <code>--frontend=api</code>: the reason, then <code>Nothing was changed.</code></li>
                     <li><span class="stamp">Refused</span> <code>Unknown profile "&lt;value&gt;". Choose one of: basic, modular, saas, tenant-saas.</code></li>
                     <li><span class="stamp">Refused</span> Non-interactive downgrade: <code>Refusing to drop &lt;capabilities&gt;. Re-run with --allow-downgrade.</code> Interactive: asks <code>This removes &lt;capabilities&gt; from the project. Continue?</code> (default no).</li>
                     <li><span class="stamp">Refused</span> <code>Could not record the profile in config/blueprint.php.</code></li>
@@ -206,7 +249,7 @@
                             <tr><td><code>module</code></td><td>Module name, e.g. <code>Orders</code></td><td>required</td></tr>
                             <tr><td><code>entity</code></td><td>Singular entity name, e.g. <code>Order</code></td><td>required</td></tr>
                             <tr><td><code>--fields=</code></td><td>Comma-separated <code>name:type</code> list, e.g. <code>"name:string,quantity:int,note:?string"</code></td><td>none; when adding a side to an existing CRUD, the existing fields are reused</td></tr>
-                            <tr><td><code>--schema=</code></td><td>Entity YAML (enums, foreign keys, indexes, soft deletes); see package <code>docs/SCHEMA-DSL.md</code>. Do not combine with <code>--fields</code></td><td>none</td></tr>
+                            <tr><td><code>--schema=</code></td><td>Entity YAML (enums, foreign keys, indexes, soft deletes); see package <code>docs/SCHEMA-DSL.md</code>. Needs <code>symfony/yaml</code> (<code>composer require symfony/yaml</code>); without it the command refuses. Do not combine with <code>--fields</code></td><td>none</td></tr>
                             <tr><td><code>--feature=</code></td><td>Feature key that must be enabled for these routes (saas, tenant-saas); adds <code>feature:&lt;key&gt;</code> middleware</td><td>none (no gate)</td></tr>
                             <tr><td><code>--api</code></td><td>JSON API</td><td>on when neither <code>--api</code> nor <code>--web</code> is given</td></tr>
                             <tr><td><code>--web</code></td><td>Blade pages</td><td>off</td></tr>
@@ -405,6 +448,7 @@
                     <thead><tr><th scope="col">Key</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
                     <tbody>
                         <tr><td><code>profile</code></td><td><code>null</code></td><td>The project profile; written by <code>engineering:install</code></td></tr>
+                        <tr><td><code>strict</code></td><td><code>false</code></td><td>When exactly <code>true</code>: strict models outside production (lazy loading, missing and silently discarded attributes throw), destructive database commands refused in production, immutable dates. <code>engineering:install</code> writes <code>true</code>; a package update alone changes nothing</td></tr>
                         <tr><td><code>module_path</code></td><td><code>'app/Modules'</code></td><td>Where modules live; must be inside <code>app/</code></td></tr>
                         <tr><td><code>shared_path</code></td><td><code>'app/Shared'</code></td><td>Where the feature and setting definitions are generated; must be inside <code>app/</code></td></tr>
                         <tr><td><code>stub_path</code></td><td><code>null</code></td><td>Stub override directory, tried before <code>stubs/blueprint</code> and the package stubs</td></tr>
@@ -430,6 +474,8 @@
                         <tr><td><code>idempotency.header</code>, <code>idempotency.ttl</code>, <code>idempotency.lock_seconds</code>, <code>idempotency.wait_seconds</code></td><td><code>Idempotency-Key</code>, <code>86400</code>, <code>30</code>, <code>10</code></td><td>Optional <code>idempotent</code> middleware: replay, 409 on payload mismatch, cache lock while the handler runs (use redis in production)</td></tr>
                         <tr><td><code>architecture.forbidden_cross_module_segments</code></td><td>Controllers, Requests, Models, …</td><td>Cross-module import segments blocked by <code>engineering:architecture</code></td></tr>
                         <tr><td><code>architecture.allowed_cross_module_segments</code></td><td>Actions, Queries, Events, Jobs</td><td>Cross-module import segments allowed as public module APIs</td></tr>
+                        <tr><td><code>pr_size.lines</code>, <code>pr_size.files</code></td><td><code>300</code>, <code>10</code></td><td>Most changed lines and files a PR may have against its base (<code>engineering:pr-size</code>)</td></tr>
+                        <tr><td><code>pr_size.exclude</code></td><td>tests/**, *.lock, package-lock.json, pnpm-lock.yaml, lang/*.json, database/migrations/**, public/build/**</td><td><code>fnmatch</code> patterns for paths <code>engineering:pr-size</code> does not count</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -466,11 +512,11 @@
                 <table>
                     <thead><tr><th scope="col">Name</th><th scope="col">Registered</th><th scope="col">Effect</th></tr></thead>
                     <tbody>
-                        <tr><td><code>SetLocale</code></td><td>Appended to the <code>web</code> and <code>api</code> groups</td><td>API (<code>api/*</code> or JSON): <code>Accept-Language</code>. Web: the session choice. Then the <code>app.language</code> setting, then <code>app.locale</code>. Only values in <code>blueprint.locales</code> count.</td></tr>
+                        <tr><td><code>SetLocale</code></td><td>Appended to the <code>web</code> and <code>api</code> groups</td><td>The session choice first. API (<code>api/*</code> or JSON) without one: <code>Accept-Language</code>. Then the <code>app.language</code> setting, then <code>app.locale</code>. Only values in <code>blueprint.locales</code> count.</td></tr>
                         <tr><td><code>feature</code></td><td>Route middleware alias (<code>EnsureFeatureEnabled</code>)</td><td><code>feature:&lt;key&gt;[,&lt;key&gt;...]</code>: 403 <code>This feature is not enabled.</code> unless every listed feature is enabled</td></tr>
                         <tr><td><code>tenant</code></td><td>Group, tenant-saas only</td><td><code>InitializeTenancyByDomain</code>, <code>PreventAccessFromCentralDomains</code>; unknown tenant domains give 404</td></tr>
                         <tr><td><code>central</code></td><td>Group, tenant-saas only</td><td><code>CentralDomainsOnly</code>: 404 unless the host is in <code>tenancy.central_domains</code></td></tr>
-                        <tr><td><code>ScopeSessionToDomain</code></td><td>Appended to the <code>web</code> group, tenant-saas only</td><td>A session started on one tenant (or the central app) is refused elsewhere: 403 <code>This session belongs to another site.</code></td></tr>
+                        <tr><td><code>ScopeSessionToDomain</code></td><td>Appended to the <code>web</code> group, tenant-saas only</td><td>A session started on one tenant (or the central app) is emptied elsewhere and given a new id, so the visitor starts a fresh session there.</td></tr>
                     </tbody>
                 </table>
             </div>

@@ -21,13 +21,15 @@ final class Widget extends Model
     protected $fillable = [
         'title',
     ];
-/**
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
+
     protected static function newFactory(): WidgetFactory
     {
         return WidgetFactory::new();

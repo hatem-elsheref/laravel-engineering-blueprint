@@ -111,7 +111,7 @@ Route groups:
 - Tenant module routes are registered after central routes.
 - Central module route names start with `central.` (`central.plans.index`, `central.api.plans.index`).
 - Unknown tenant domains return 404.
-- Web sessions are tied to the tenant (or central app) where they started; the same cookie on another tenant is refused.
+- Web sessions are tied to the tenant (or central app) where they started; the same cookie on another tenant (or the central app) is emptied and given a new session id, so the visitor signs in again there. `/locale/{code}` runs inside the tenant on tenant domains.
 - The app's own `routes/web.php` and `routes/api.php` answer on every domain. Wrap central-only routes in `Route::domain(...)` or move them into a `--central` module.
 
 ## 3.5 Tenant Creation

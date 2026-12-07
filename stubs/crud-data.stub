@@ -7,7 +7,7 @@ namespace {{ namespace }};
 {{ imports }}
 final readonly class {{ entity }}Data
 {
-    public function __construct(
+{{ constructorDoc }}    public function __construct(
 {{ properties }}    ) {}
 
     public static function fromRequest(Store{{ entity }}Request|Update{{ entity }}Request $request): self

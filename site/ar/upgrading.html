@@ -40,6 +40,7 @@
             <ul class="contents" aria-label="في هذه البطاقة">
                 <li><a href="#requirements">المتطلبات</a></li>
                 <li><a href="#steps">خطوات أي ترقية</a></li>
+                <li><a href="#governance">حوكمة كود الذكاء الاصطناعي (الإصدار القادم)</a></li>
                 <li><a href="#to-1-0">من 0.x إلى 1.0</a></li>
                 <li><a href="#versions">الإصدارات</a></li>
             </ul>
@@ -77,6 +78,17 @@
                 <p class="see-also">انظر أيضًا: <a href="generators.html#stubs">تخصيص القوالب</a></p>
             </section>
 
+            <h2 id="governance">حوكمة كود الذكاء الاصطناعي (الإصدار القادم)</h2>
+            <p>تشغيل <code>composer update</code> وحده لا يغيّر شيئًا وقت التشغيل: القيمة الافتراضية في إعدادات الحزمة هي <code>'strict' =&gt; false</code>. لتثبيت الحوكمة:</p>
+            <ol>
+                <li>أضِف حزم التطوير التي تحتاجها. المثبّت لا يشغّل <bdi>Composer</bdi> أبدًا ويرفض التنفيذ بدونها:
+<pre><code><span class="prompt">$ </span>composer require --dev larastan/larastan:^3 pestphp/pest:^4</code></pre></li>
+                <li>أعد تشغيل المثبّت. يُبقي نمطك، ويكتب الدليل والفحوص والخطافات، ويضبط <code>'strict' =&gt; true</code> في <code>config/blueprint.php</code>:
+<pre><code><span class="prompt">$ </span>php artisan engineering:install</code></pre></li>
+                <li>شغّل <code>composer check</code>. النماذج الصارمة تُفشل الآن الاختبارات التي تحمّل العلاقات تحميلًا كسولًا أو تقرأ سمات لم يخترها الاستعلام. أصلح الكود، لا الإعداد.</li>
+            </ol>
+            <p>هذا التثبيت يحل محل حزمة الوكلاء القديمة. احذف المجلد <code>laravel-engineering-blueprint/</code>، وروابط الحزمة القديمة في <code>.cursor/skills/</code>، وقواعدها في <code>.cursor/rules/</code>. يعرض المثبّت المجلد والروابط القديمة التي يجدها ولا يحذف شيئًا، والقائمة الكاملة في <code>UPGRADE.md</code> في المستودع. والأمر <code>make:crud --schema</code> يحتاج الآن إلى <code>composer require symfony/yaml</code>.</p>
+
             <h2 id="to-1-0">من 0.x إلى 1.0</h2>
             <p>معظم تطبيقات 0.x تُرقّى بلا تغييرات. افحص هذه النقاط:</p>
             <div class="table-wrap">
@@ -87,7 +99,7 @@
                         <tr><td><code>route.stub</code> المنشور</td><td>يجب أن يحتفظ بـ <code>-&gt;names('api.{{ uri }}')</code>.</td><td>أعد نشره أو أضف الاستدعاء.</td></tr>
                         <tr><td><code>config/blueprint.php</code></td><td>مفاتيح جديدة: <code>layout</code>، <code>locales</code>، <code>rtl_locales</code>، <code>tenant_seeder</code>، <code>tenant_domain</code>. القيمة الافتراضية لـ <code>features</code> و<code>settings</code> أصبحت <code>null</code> (تُشتق من <code>shared_path</code>).</td><td>انسخ المفاتيح الناقصة من إعدادات الحزمة، أو شغّل <code>php artisan engineering:install --force</code> (يحتفظ بنمطك، ويُحفظ الملف القديم بكل تعديلاتك الأخرى باسم <code>config/blueprint.php.bak</code>). في الحالتين، تعود المفاتيح الناقصة إلى قيم الحزمة الافتراضية وقت التشغيل.</td></tr>
                         <tr><td>حقول المصفوفات</td><td>قواعد جديدة: بحد أقصى 100 عنصر، كل منها نص لا يتجاوز 255 حرفًا.</td><td>الطلبات المولّدة في 0.x تحتفظ بقواعدها. شدّدها يدويًا إن أردت الحماية نفسها.</td></tr>
-                        <tr><td>جلسات <bdi>tenant-saas</bdi></td><td>جلسات الويب مرتبطة بالمستأجر (أو التطبيق المركزي) الذي بدأت فيه، وفي غيره تحصل على 403.</td><td>لا شيء. المستخدمون المسجَّل دخولهم في مستأجر يسجّلون الدخول من جديد في مستأجر آخر.</td></tr>
+                        <tr><td>جلسات <bdi>tenant-saas</bdi></td><td>جلسات الويب مرتبطة بالمستأجر (أو التطبيق المركزي) الذي بدأت فيه، وفي غيره تُفرَّغ ويُستبدل بها جلسة جديدة.</td><td>لا شيء. المستخدمون المسجَّل دخولهم في مستأجر يسجّلون الدخول من جديد في مستأجر آخر.</td></tr>
                         <tr><td>التخزين المؤقت في <bdi>tenant-saas</bdi></td><td>التخزين المؤقت للمستأجر يحتاج إلى مخزن يدعم الوسوم.</td><td>اضبط <code>CACHE_STORE=redis</code> (أو <code>memcached</code>).</td></tr>
                         <tr><td>الإعداد <code>app.language</code></td><td>التعريف المولّد أصبحت قيمته الافتراضية <code>config('app.locale')</code>.</td><td>اختياري: غيّر <code>'default' =&gt; 'en'</code> في <code>app/Shared/Settings/Settings.php</code>.</td></tr>
                         <tr><td>اللغات</td><td>الصفحات المولّدة تستخدم <code>__()</code>.</td><td>لمزيد من اللغات، اضبط <code>'locales' =&gt; ['en', 'ar']</code> في <code>config/blueprint.php</code> وترجم <code>lang/&lt;locale&gt;.json</code>. راجع <a href="languages.html">اللغات</a>.</td></tr>

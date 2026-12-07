@@ -29,7 +29,7 @@ trait InteractsWithPermissions
             $this->permissionModel()::findOrCreate($name, $guard);
         }
 
-        $role = $this->roleModel()::findOrCreate('test-role-'.substr(sha1(implode('|', $names)), 0, 8), $guard);
+        $role = $this->roleModel()::findOrCreate('test-role-'.substr(hash('xxh128', implode('|', $names)), 0, 8), $guard);
         $role->syncPermissions($names);
 
         $this->assignTestRole($user, $role, replace: true);

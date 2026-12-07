@@ -20,7 +20,20 @@ it('uses the Accept-Language header for api requests', function (string $header,
     ['fr-FR,ar;q=0.8,en;q=0.5', 'ar'],
     ['ar-EG', 'ar'],
     ['fr', 'en'],
+    ['fr, ar;q=0', 'en'],
+    ['ar;q=0.0, en', 'en'],
 ]);
+
+it('keeps the visitor choice for json calls made from web pages', function () {
+    // axios / fetch from a page send Accept: application/json and the browser's Accept-Language.
+    $this->withSession(['locale' => 'ar'])
+        ->getJson('/hello', ['Accept-Language' => 'en'])
+        ->assertSee('ar');
+});
+
+it('uses Accept-Language for json calls when the visitor has not chosen', function () {
+    $this->getJson('/hello', ['Accept-Language' => 'ar'])->assertSee('ar');
+});
 
 it('uses the visitor choice on web pages', function () {
     $this->withSession(['locale' => 'ar'])->get('/hello')->assertSee('ar');
@@ -30,6 +43,11 @@ it('uses the visitor choice on web pages', function () {
 it('switches language with the locale route', function () {
     $this->from('/hello')->get('/locale/ar')->assertRedirect('/hello')->assertSessionHas('locale', 'ar');
     $this->get('/locale/fr')->assertNotFound();
+});
+
+it('never redirects to another host after switching language', function () {
+    $this->get('/locale/ar', ['Referer' => 'https://evil.example/phish'])->assertRedirect('/');
+    $this->get('/locale/ar', ['Referer' => '//evil.example/phish'])->assertRedirect('/');
 });
 
 it('falls back to the app language setting', function () {

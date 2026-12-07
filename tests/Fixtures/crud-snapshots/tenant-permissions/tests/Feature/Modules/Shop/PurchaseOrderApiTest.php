@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Shop\Models\PurchaseOrder;
+use Best\Blueprint\Testing\ActsAsApiUser;
 use Best\Blueprint\Testing\InteractsWithPermissions;
 use Best\Blueprint\Testing\InteractsWithTenancy;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 
-uses(InteractsWithTenancy::class, DatabaseMigrations::class, Best\Blueprint\Testing\ActsAsApiUser::class, InteractsWithPermissions::class);
+uses(InteractsWithTenancy::class, DatabaseMigrations::class, ActsAsApiUser::class, InteractsWithPermissions::class);
 
 beforeEach(function (): void {
     // A real tenant (database + tenant migrations); users live in the tenant database.

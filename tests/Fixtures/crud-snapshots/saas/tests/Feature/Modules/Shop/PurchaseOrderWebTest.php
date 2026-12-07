@@ -41,4 +41,3 @@ it('hides which purchase-orders exist from guests', function (): void {
     $this->get(url('/purchase-orders/999999'))->assertForbidden();
     $this->actingAs($this->user)->get(url('/purchase-orders/999999'))->assertNotFound();
 });
-

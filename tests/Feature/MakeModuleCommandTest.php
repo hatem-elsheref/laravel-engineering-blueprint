@@ -73,7 +73,7 @@ final class Provider extends ServiceProvider
 
 PHP)
         ->and(is_dir(app_path('Modules/Orders/routes')))->toBeFalse()
-        ->and(file_get_contents($this->providersPath))->toContain('App\Modules\Orders\Provider::class');
+        ->and(require $this->providersPath)->toContain('App\Modules\Orders\Provider');
 });
 
 it('adds configured auth middleware to api route groups', function (): void {

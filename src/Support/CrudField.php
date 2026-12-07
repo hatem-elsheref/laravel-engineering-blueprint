@@ -58,7 +58,7 @@ final readonly class CrudField
             'string' => "\$table->string('{$this->column}')",
             'text' => "\$table->text('{$this->column}')",
             'int' => "\$table->integer('{$this->column}')",
-            'foreignId' => $this->foreignIdMigration(),
+            'foreignId' => '$table->'.($this->referencesTable === null ? 'unsignedBigInteger' : 'foreignId')."('{$this->column}')",
             'float' => "\$table->decimal('{$this->column}', 12, 2)",
             'decimal' => "\$table->decimal('{$this->column}', {$this->decimalPrecision}, {$this->decimalScale})",
             'bool' => "\$table->boolean('{$this->column}')",
@@ -78,7 +78,17 @@ final readonly class CrudField
             $column .= $default;
         }
 
-        return $this->nullable ? $column.'->nullable()' : $column;
+        if ($this->nullable) {
+            $column .= '->nullable()';
+        }
+
+        // ->constrained() returns a ForeignKeyDefinition: column modifiers chained after it (unique, default,
+        // nullable) would be silently ignored, so the foreign key always comes last.
+        if ($this->kind() === 'foreignId' && $this->referencesTable !== null) {
+            $column .= "->constrained('{$this->referencesTable}')->onDelete('".($this->onDelete ?? 'restrict')."')";
+        }
+
+        return $column;
     }
 
     private function migrationDefaultSuffix(): string
@@ -88,31 +98,13 @@ final readonly class CrudField
         }
 
         return match ($this->kind()) {
-            'string', 'text', 'enum' => '->default(\''.addslashes((string) $this->schemaDefault).'\')',
+            'string', 'text', 'enum' => '->default('.PhpLiteral::singleQuoted((string) $this->schemaDefault).')',
             'int', 'foreignId' => '->default('.(int) $this->schemaDefault.')',
             'float', 'decimal' => '->default('.(float) $this->schemaDefault.')',
             'bool' => '->default('.($this->schemaDefault ? 'true' : 'false').')',
-            'array' => '->default(\''.addslashes(json_encode($this->schemaDefault, JSON_THROW_ON_ERROR)).'\')',
+            'array' => '->default('.PhpLiteral::singleQuoted(json_encode($this->schemaDefault, JSON_THROW_ON_ERROR)).')',
             default => '',
         };
-    }
-
-    private function foreignIdMigration(): string
-    {
-        if ($this->referencesTable === null) {
-            $line = "\$table->unsignedBigInteger('{$this->column}')";
-
-            return $this->nullable ? $line.'->nullable()' : $line;
-        }
-
-        $delete = $this->onDelete ?? 'restrict';
-        $line = "\$table->foreignId('{$this->column}')";
-
-        if ($this->nullable) {
-            $line .= '->nullable()';
-        }
-
-        return $line."->constrained('{$this->referencesTable}')->onDelete('{$delete}')";
     }
 
     public function castLine(): ?string
@@ -283,14 +275,14 @@ final readonly class CrudField
         }
 
         return match ($this->kind()) {
-            'string', 'text' => "'".addslashes((string) $this->schemaDefault)."'",
+            'string', 'text' => PhpLiteral::singleQuoted((string) $this->schemaDefault),
             'int', 'foreignId' => (string) (int) $this->schemaDefault,
             'float', 'decimal' => (string) (float) $this->schemaDefault,
             'bool' => $this->schemaDefault ? 'true' : 'false',
             'array' => is_array($this->schemaDefault)
                 ? json_encode(array_values($this->schemaDefault), JSON_THROW_ON_ERROR)
                 : '[]',
-            'enum' => class_basename($this->import).'::from(\''.addslashes((string) $this->schemaDefault).'\')',
+            'enum' => class_basename($this->import).'::from('.PhpLiteral::singleQuoted((string) $this->schemaDefault).')',
             default => throw $this->unknownKind(),
         };
     }
@@ -306,7 +298,7 @@ final readonly class CrudField
             'bool' => "\$request->boolean({$key})",
             'array' => "array_values(array_filter((array) \$request->validated({$key}), fn (\$value) => \$value !== null && \$value !== ''))",
             'date' => "CarbonImmutable::parse(\$request->validated({$key}))->setTimezone(config('app.timezone'))",
-            'enum' => class_basename($this->import).'::from((string) \$request->string({$key}))',
+            'enum' => class_basename($this->import)."::from((string) \$request->string({$key}))",
             default => throw $this->unknownKind(),
         };
 

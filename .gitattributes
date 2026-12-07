@@ -6,7 +6,6 @@
 /bin export-ignore
 /blueprint.manifest.json export-ignore
 /docs export-ignore
-/kit export-ignore
 /phpunit.xml export-ignore
 /rules.md export-ignore
 /tests export-ignore

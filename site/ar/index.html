@@ -47,7 +47,9 @@
             <h2 id="install">التثبيت</h2>
             <p>في تطبيق <bdi>Laravel</bdi> 12 أو 13 قائم:</p>
 <pre><code><span class="prompt">$ </span>composer require best/laravel-engineering-blueprint
+<span class="prompt">$ </span>composer require --dev larastan/larastan:^3 pestphp/pest:^4
 <span class="prompt">$ </span>php artisan engineering:install --profile=modular</code></pre>
+            <p>كل نمط يثبّت أيضًا حوكمة كود الذكاء الاصطناعي: <code>AGENTS.md</code> ودليلًا في <code>.ai/</code> لوكلائك، واختبارات المعمارية (<bdi>Arch</bdi>) و<bdi>Larastan</bdi> و<bdi>Pint</bdi> خلف <code>composer check</code>، وخطافات الوكلاء، وفحصًا لحجم طلب الدمج وآخر لصيغة رسالة الالتزام. لهذا يأتي <bdi>Larastan</bdi> و<bdi>Pest</bdi> أولًا؛ فالمثبّت لا يشغّل <bdi>Composer</bdi> أبدًا ويرفض التنفيذ بدونهما. راجع <a href="reference.html#engineering-install">engineering:install</a>.</p>
             <p>النمط يحدد ما يحصل عليه التطبيق: <code>basic</code> أو <code>modular</code> أو <code>saas</code> أو <code>tenant-saas</code>. لست متأكدًا؟ ابدأ بـ <code>modular</code>، ويمكنك الانتقال إلى نمط أعلى لاحقًا. راجع <a href="profiles.html">الأنماط</a>.</p>
             <p>افحص البيئة والنمط المسجَّل في أي وقت:</p>
 <pre><code><span class="prompt">$ </span>php artisan engineering:about</code></pre>

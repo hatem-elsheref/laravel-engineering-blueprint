@@ -1,22 +1,22 @@
 # AI engineering workflow (target)
 
-Part of the **AI Engineering Kit** ([PRODUCT.md](./PRODUCT.md)). Agents should follow this loop; humans can use the same checklist in review.
+Part of **AI code governance** ([PRODUCT.md](./PRODUCT.md)). Agents should follow this loop; humans can use the same checklist in review.
 
 ## Steps
 
-1. **Understand architecture** — Read [CONSTITUTION.md](./CONSTITUTION.md), [ENGINEERING-AUDIT.md](./ENGINEERING-AUDIT.md) (known gaps), profile from `config/blueprint.php`, [MODULE-BOUNDARIES.md](./MODULE-BOUNDARIES.md).
-2. **Identify module** — Confirm target under `app/Modules/{Name}/` and central vs tenant module (`--central`).
-3. **Read rules** — [DOCUMENT-HIERARCHY.md](./DOCUMENT-HIERARCHY.md); tenancy/features/settings/permissions as applicable.
-4. **Generate code** — Use Artisan only (`make:module`, `make:dto`, `make:action`, `make:service`, `make:crud`); prefer `--permissions` for production paths.
-5. **Run verification** — `composer test`, `./vendor/bin/phpstan`, `./vendor/bin/pint --test` (or project equivalents). Apps should include `vendor/best/laravel-engineering-blueprint/phpstan/blueprint-module-boundaries.neon` in PHPStan for cross-module references beyond `use` lines.
-6. **Architecture check** — `php artisan engineering:architecture` (module boundaries); no business logic in controllers; migrations only in global paths.
-7. **Report gaps** — List anything not generated safely (schema unsupported, auth not configured, missing idempotency, inventory transaction needed manual Action).
+1. **Understand the project** — Read `AGENTS.md` and `.ai/guide/` in the app (cut from [CODE-STANDARD.md](./CODE-STANDARD.md)), and the profile in `config/blueprint.php`.
+2. **Plan small PRs** — One purpose per PR, within the size limits in [GOVERNANCE.md](./GOVERNANCE.md) §7; split larger work into a chain.
+3. **Read the rules that apply** — The topic files for the work at hand; the optional topics (modules, tenancy, features and settings, permissions) when the app has them.
+4. **Write the code** — Test first (Pest), then the code, following [CODE-STANDARD.md](./CODE-STANDARD.md). The generators (`make:module`, `make:action`, `make:crud`, …) are optional helpers; their output is a first draft held to the same standard.
+5. **Run verification** — `composer check` (Pint, Larastan level 6, Pest with the arch tests) and `composer pr-size`. Agents with hooks are also stopped by `composer check:dirty` ([GOVERNANCE.md](./GOVERNANCE.md) §6).
+6. **Architecture check** — With modules: `php artisan engineering:architecture`; no business logic in controllers; migrations only in global paths.
+7. **Commit and report** — Commit with the format in [GOVERNANCE.md](./GOVERNANCE.md) §8. Report anything left undone or unsafe (schema unsupported, auth not configured, missing idempotency, a transactional flow that needs its own Action design).
 
 ## Skills & install
 
-Project bundle: `laravel-engineering-blueprint/kit/` via `bin/leb-install --link-agents`.
+`php artisan engineering:install` writes the guide, checks and hooks into the app ([GOVERNANCE.md](./GOVERNANCE.md)).
 
-Skills: **laravel-engineering**, **leb-generate-crud** (must reference package commands, not hand-copy stubs).
+Skills: **build-feature** (plan, test, code, check, size, commit) and **review-change** (checklist over the agent's own diff).
 
 ## When to refuse
 
@@ -25,6 +25,6 @@ Skills: **laravel-engineering**, **leb-generate-crud** (must reference package c
 - Storing tenant business data in central DB
 - Enabling features only in UI without route/action enforcement
 
-## Enforcement (future)
+## Enforcement
 
-Automated step 6 via custom PHPStan rules and Pest architecture tests — see [ROADMAP.md](./ROADMAP.md).
+The installed checks and hooks enforce what can be counted: strict models, Pest arch tests, Larastan (with the module-boundary rules when the profile has modules), Pint, `engineering:pr-size` in CI and the `commit-msg` hook ([GOVERNANCE.md](./GOVERNANCE.md) §4). The rest is the guide and the **review-change** skill.

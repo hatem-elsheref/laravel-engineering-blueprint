@@ -38,11 +38,11 @@ it('generates exact output', function (array $options, string $expected) {
     expect(actionFile())->toBe($expected);
 })->with([
     'spec example' => [['--data' => 'OrderData', '--transaction' => true], actionHeader("use App\\Modules\\Orders\\Data\\OrderData;\nuse Illuminate\\Support\\Facades\\DB;\n\n")
-        ."    public function handle(OrderData \$data): void\n    {\n        DB::transaction(function () use (\$data): void {\n            // ...\n        });\n    }\n}\n"],
+        ."    public function handle(OrderData \$orderData): void\n    {\n        DB::transaction(function (): void {\n            // ...\n        });\n    }\n}\n"],
     'no flags' => [[], actionHeader('')
         ."    public function handle(): void\n    {\n        // ...\n    }\n}\n"],
     'data only' => [['--data' => 'OrderData'], actionHeader("use App\\Modules\\Orders\\Data\\OrderData;\n\n")
-        ."    public function handle(OrderData \$data): void\n    {\n        // ...\n    }\n}\n"],
+        ."    public function handle(OrderData \$orderData): void\n    {\n        // ...\n    }\n}\n"],
     'transaction only' => [['--transaction' => true], actionHeader("use Illuminate\\Support\\Facades\\DB;\n\n")
         ."    public function handle(): void\n    {\n        DB::transaction(function (): void {\n            // ...\n        });\n    }\n}\n"],
 ]);
@@ -58,7 +58,7 @@ it('refuses missing data class', function () {
 it('matches data class case-insensitively', function () {
     $this->artisan('make:action', ['module' => 'Orders', 'name' => 'CreateOrder', '--data' => 'orderdata'])->assertExitCode(0);
 
-    expect(actionFile())->toContain('use App\Modules\Orders\Data\OrderData;')->toContain('handle(OrderData $data)');
+    expect(actionFile())->toContain('use App\Modules\Orders\Data\OrderData;')->toContain('handle(OrderData $orderData)');
 });
 
 it('empty data option means none', function () {

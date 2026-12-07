@@ -237,6 +237,23 @@ it('adds the entity and field names to other languages', function () {
     File::delete(lang_path('ar.json'));
 });
 
+it('keeps a language file it cannot read instead of overwriting it', function () {
+    config()->set('blueprint.locales', ['en', 'ar']);
+    File::ensureDirectoryExists(lang_path());
+    $broken = "{\n    \"Order\": \"طلب\",\n}\n";
+    file_put_contents(lang_path('ar.json'), $broken);
+
+    try {
+        $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Order', '--web' => true, '--fields' => WEB_FIELDS])
+            ->expectsOutputToContain('lang/ar.json is not valid JSON')
+            ->assertExitCode(0);
+
+        expect(file_get_contents(lang_path('ar.json')))->toBe($broken);
+    } finally {
+        File::delete(lang_path('ar.json'));
+    }
+});
+
 it('uses only translated strings in the pages', function () {
     $this->artisan('make:crud', ['module' => 'Orders', 'entity' => 'Order', '--web' => true, '--fields' => WEB_FIELDS])->assertExitCode(0);
 

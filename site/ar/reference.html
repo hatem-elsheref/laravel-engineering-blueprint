@@ -45,7 +45,7 @@
             </ul>
 
             <h2 id="commands">الأوامر</h2>
-            <p>تسجّل الحزمة 13 أمرًا من أوامر <bdi>Artisan</bdi>. كل رفض يطبع سطر خطأ واحدًا وينتهي برمز الخروج 1، والمولّدات لا تكتب شيئًا عند الرفض.</p>
+            <p>تسجّل الحزمة 20 أمرًا من أوامر <bdi>Artisan</bdi>. كل رفض يطبع سطر خطأ واحدًا وينتهي برمز الخروج 1، والمولّدات لا تكتب شيئًا عند الرفض.</p>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th scope="col">الأمر</th><th scope="col">الوصف</th></tr></thead>
@@ -53,6 +53,9 @@
                         <tr><td><a href="#engineering-about"><code>engineering:about</code></a></td><td>يعرض إصدار <bdi lang="en">Laravel Engineering Blueprint</bdi> وتوافق البيئة</td></tr>
                         <tr><td><a href="#engineering-architecture"><code>engineering:architecture</code></a></td><td>يفحص استيرادات الحدود بين الوحدات (<bdi lang="en">MODULE-BOUNDARIES</bdi>)</td></tr>
                         <tr><td><a href="#engineering-install"><code>engineering:install</code></a></td><td>يجهّز التطبيق بأحد أنماط <bdi lang="en">Laravel Engineering Blueprint</bdi></td></tr>
+                        <tr><td><a href="#engineering-check"><code>engineering:check</code></a></td><td>يشغّل فحوص المشروع، أو فحوص الملفات المتغيرة فقط</td></tr>
+                        <tr><td><a href="#engineering-hook"><code>engineering:hook</code></a></td><td>يشغّل خطاف وكيل أو git: الإيقاف أو التنسيق أو رسالة الالتزام</td></tr>
+                        <tr><td><a href="#engineering-pr-size"><code>engineering:pr-size</code></a></td><td>يتحقق أن حجم التغيير مقارنة بالفرع الأساسي صغير بما يكفي للمراجعة</td></tr>
                         <tr><td><a href="#make-module"><code>make:module</code></a></td><td>ينشئ وحدة أعمال في <code>app/Modules</code> ويسجّل مزوّد الخدمة الخاص بها</td></tr>
                         <tr><td><a href="#make-dto"><code>make:dto</code></a></td><td>ينشئ صنف بيانات (محدد الأنواع، غير قابل للتغيير) في وحدة</td></tr>
                         <tr><td><a href="#make-action"><code>make:action</code></a></td><td>ينشئ إجراء (عملية أعمال واحدة) في وحدة</td></tr>
@@ -90,23 +93,62 @@
                 </ul>
             </section>
 
+            <section class="index-card" aria-labelledby="engineering-check">
+                <h3 class="index-card__title" id="engineering-check">engineering:check</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:check [--dirty]</code></pre>
+                <p>بدون <code>--dirty</code> يشغّل <code>composer check</code>. مع <code>--dirty</code> يشغّل <code>vendor/bin/pint --test --dirty</code>، ثم <code>vendor/bin/phpstan analyse --no-progress --memory-limit=1G</code> على الملفات المتغيرة الواقعة تحت <code>paths:</code> في <code>phpstan.neon</code> (أو <code>phpstan.neon.dist</code>، وإلا <code>app/</code>) بعد <code>--</code> (ويتخطاه إن لم توجد)، فلا تُحلَّل الاختبارات والمسارات والإعدادات المتغيرة، ثم <code>vendor/bin/pest --dirty</code>. تؤخذ الملفات المتغيرة من <code>git status --porcelain</code> بما فيها غير المتتبَّعة؛ الملف المُعاد تسميته يُفحص باسمه الجديد، والملفات المحذوفة لا تُمرَّر. وتعمل الخطوات دون المتغيرات التي حمّلها artisan من <code>.env</code> (كما يفعل <code>artisan test</code>)، فتسري <code>&lt;env&gt;</code> في <code>phpunit.xml</code>. مع <code>--dirty</code> للأمر كله 120 ثانية، والفحص الكامل بلا مهلة. هذا ما يشغّله <code>composer check:dirty</code> وخطاف الإيقاف للوكيل.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">نجاح</span> رمز الخروج 0 — نجحت كل الخطوات.</li>
+                    <li><span class="stamp">مرفوض</span> رمز خروج أول خطوة فاشلة — ولا تُشغَّل الخطوات التالية.</li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 1 — <code>Check timed out after 120 s.</code> (بعد مخرجات الخطوة حتى لحظتها) أو <code>git failed: &lt;message&gt;</code>.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-hook">
+                <h3 class="index-card__title" id="engineering-hook">engineering:hook</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:hook stop|format|commit-msg [FILE] [--agent=claude|cursor]</code></pre>
+                <p>تشغّله الخطافات المثبّتة، لا يُشغَّل يدويًا. <code>stop</code> يسمح بالإيقاف إن لم يُظهر <code>git status</code> تغييرات PHP؛ وإلا يشغّل <code>engineering:check --dirty</code>، وعند فشله يرسل آخر 60 سطرًا من المخرجات مع <code>Fix these, then finish.</code> بعد 3 إيقافات محجوبة متتالية يُسمح بالرابع ويُصفَّر العدّاد في <code>.ai/.stop-blocks</code> (تتشاركه الجلسات المتوازية بلا قفل)؛ ويطبع لـ Claude فقط <code>{"systemMessage": "Checks still failing after 3 blocked stops. The agent stopped anyway:…"}</code> ليراه المستخدم، ولـ Cursor <code>{}</code>؛ ويُصفَّر أيضًا عند نجاح الفحص أو عند <code>stop_hook_active: false</code> من Claude أو <code>loop_count: 0</code> من Cursor. ويحفظ السماح بصمة لمخرجات الفشل (دون الأزمنة): سلسلة جديدة بالفشل نفسه يُسمح لها فورًا، ويطبع لـ Claude <code>{"systemMessage": "Checks still failing, as when the agent last stopped after 3 blocked stops. The agent stopped anyway:…"}</code>؛ ونجاح الفحص يمحو البصمة. ولا يُفحص Cursor إلا حين تكون <code>status</code> هي <code>completed</code> (أو غائبة). وإن تعذّر إقلاع التطبيق خرج artisan برمز آخر ولا يحجب الخطاف؛ فيلتقط الفحص الكامل وCI الخطأ. <code>format</code> يقرأ مسار الملف المعدَّل من JSON على stdin (<code>tool_input.file_path</code> لـ Claude و<code>file_path</code> لـ Cursor) ويشغّل <code>vendor/bin/pint</code> عليه فقط إن كان ملف <code>*.php</code> داخل المشروع وليس تحت <code>vendor/</code> أو <code>node_modules/</code> أو <code>storage/</code>. <code>commit-msg FILE</code> يفحص رسالة الالتزام: النوع والنطاق الاختياري، 72 حرفًا على الأكثر، بلا نقطة في النهاية، سطر فارغ قبل المتن، وأسطر المتن 72 حرفًا على الأكثر. لا تُفحص أسطر التعليق وقسم المقص والتذييلات الأخيرة <code>Co-Authored-By:</code>/<code>Signed-off-by:</code> وعناوين git نفسها <code>Merge</code> و<code>Revert</code> و<code>fixup!</code> و<code>squash!</code> و<code>amend!</code>.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">نجاح</span> رمز الخروج 0 — سُمح بالإيقاف، أو نُسّق الملف (أو تُخطّي)، أو الرسالة صحيحة. <code>stop</code> مع Cursor يخرج دائمًا بالرمز 0 ويطبع <code>{"followup_message": "…"}</code> أو <code>{}</code>.</li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 2 — حُجب إيقاف Claude؛ والمخرجات الفاشلة على stderr.</li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 1 — أخطاء في رسالة الالتزام (خطأ في كل سطر)، أو ملف الرسالة مفقود، أو حدث أو وكيل غير معروف.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-pr-size">
+                <h3 class="index-card__title" id="engineering-pr-size">engineering:pr-size</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:pr-size [--base=REF] [--lines=N] [--files=N]</code></pre>
+                <p>يحسب الأسطر المضافة والمحذوفة والملفات المتغيرة مقارنة بنقطة الدمج بين <code>--base</code> و<code>HEAD</code>. ودون <code>--base</code> يستخدم <code>origin/main</code>، وإلا الفرع الافتراضي للمستودع البعيد (<code>origin/HEAD</code>)، وإلا <code>main</code>، وإلا <code>master</code>. تُحسب التغييرات المُلتزم بها والمُجهَّزة وغير المُجهَّزة والملفات غير المتتبَّعة. إعادة التسمية تُحسب مرة واحدة، والملف الثنائي يُحسب ملفًا واحدًا بلا أسطر. تُتجاهل المسارات المطابقة لـ <code>blueprint.pr_size.exclude</code> (<code>fnmatch</code>، والرمز <code>*</code> يطابق <code>/</code> أيضًا). الخياران <code>--lines</code> و<code>--files</code> يتجاوزان حدود الإعدادات.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">نجاح</span> رمز الخروج 0 — ضمن الحدود؛ يطبع <code>PR size: N lines, M files (limit 300 / 10).</code></li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 1 — تجاوز أحد الحدين؛ يطبع العدد والملفات المحسوبة.</li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 2 — لا فرع أساسي افتراضي (<code>No base found: tried origin/main, origin/HEAD, main and master. Fetch one or pass --base.</code>)، أو الفرع الأساسي غير موجود (أو لا توجد نقطة دمج)، أو فشل <bdi>git</bdi> نفسه (<code>git failed: &lt;message&gt;</code>)، أو حد ليس عددًا صحيحًا موجبًا.</li>
+                </ul>
+            </section>
+
             <section class="index-card" aria-labelledby="engineering-install">
                 <h3 class="index-card__title" id="engineering-install">engineering:install</h3>
-<pre><code><span class="prompt">$ </span>php artisan engineering:install [--profile=PROFILE] [--force] [--allow-downgrade] [--permissions]</code></pre>
+<pre><code><span class="prompt">$ </span>php artisan engineering:install [--profile=PROFILE] [--force] [--allow-downgrade] [--permissions] [--agents=LIST] [--frontend=blade|api] [--web-url=URL]... [--git-hooks|--no-git-hooks]</code></pre>
                 <div class="table-wrap">
                     <table>
                         <thead><tr><th scope="col">الخيار</th><th scope="col">المعنى</th><th scope="col">الافتراضي</th></tr></thead>
                         <tbody>
                             <tr><td><code>--profile=</code></td><td><code>basic</code> أو <code>modular</code> أو <code>saas</code> أو <code>tenant-saas</code></td><td>يُسأل عنه تفاعليًا. في الوضع غير التفاعلي: النمط المسجَّل، وإلا <code>blueprint.default_profile</code>، وإلا <code>modular</code></td></tr>
-                            <tr><td><code>--force</code></td><td>يستبدل ملف الإعدادات المنشور (ويُحفظ القديم باسم <code>config/blueprint.php.bak</code>)، ويسمح أيضًا بالانتقال إلى نمط أدنى</td><td>معطّل</td></tr>
+                            <tr><td><code>--force</code></td><td>يستبدل ملف الإعدادات المنشور (ويُحفظ القديم باسم <code>config/blueprint.php.bak</code>)، ويسمح أيضًا بالانتقال إلى نمط أدنى، ويستبدل ملفات الحوكمة التي عدّلتها بعد نسخ كل ملف احتياطيًا إلى <code>&lt;path&gt;.bak</code></td><td>معطّل</td></tr>
                             <tr><td><code>--allow-downgrade</code></td><td>يسمح بالانتقال إلى نمط بقدرات أقل</td><td>معطّل</td></tr>
                             <tr><td><code>--permissions</code></td><td>يهيّئ الأدوار والصلاحيات: ينشئ صنف التعريفات <code>Permissions</code> (و<code>CentralPermissions</code> في <bdi>tenant-saas</bdi>)، وترحيل <bdi>spatie</bdi> (وفي <bdi>tenant-saas</bdi> أيضًا في <code>database/migrations/tenant</code>)، ويضيف <code>HasRoles</code> إلى <code>App\Models\User</code>. يُرفض دون <code>spatie/laravel-permission</code> بالإصدار 8 أو أحدث، وفي وضع الفرق (<bdi>teams</bdi>) في <bdi>spatie</bdi>، وإعادة تشغيله آمنة. شغّل بعده <code>php artisan migrate</code>؛ وتطبيق <bdi>tenant-saas</bdi> فيه مستأجرون موجودون يشغّل أيضًا <code>php artisan tenants:migrate</code> و<code>permissions:sync</code> و<code>permissions:sync --central</code></td><td>معطّل</td></tr>
+                            <tr><td><code>--agents=</code></td><td>الوكلاء الذين يستخدمهم الفريق، مفصولين بفواصل: <code>claude</code> و<code>cursor</code> و<code>codex</code> و<code>gemini</code> و<code>copilot</code>. تُكتب ملفات الربط الخاصة بهم فقط</td><td>المسجَّل، وإلا <code>claude,cursor</code></td></tr>
+                            <tr><td><code>--frontend=</code></td><td><code>blade</code> يكتب موضوع الدليل <code>views.md</code>؛ و<code>api</code> يكتب <code>api.md</code> و<code>config/cors.php</code>، ولا يسمح بأي أصل حتى تُعطى أصول الويب</td><td>المسجَّل، وإلا <code>blade</code></td></tr>
+                            <tr><td><code>--web-url=</code></td><td>أصل واجهة ويب (يتكرر؛ مع <code>api</code> فقط). رابط مطلق بـ <code>https://</code>، و<code>http://</code> فقط لـ <code>localhost</code> و<code>*.test</code>. تُقسَم القيم المفصولة بفواصل، وتُرفض النطاقات بأحرف البدل. يكتب <code>CORS_ALLOWED_ORIGINS</code> في <code>.env</code>، والأصول العامة نفسها في <code>.env.example</code>، و<code>config/cors.php</code> مع بيانات الاعتماد فقط حين يشترك كل أصل في النطاق الجذري لـ <code>app.url</code> (ثلاثة مقاطع تحت لاحقة عامة مثل <code>co.uk</code>، وعنوان IP مع العنوان نفسه فقط)</td><td>المسجَّل، وإلا لا شيء</td></tr>
+                            <tr><td><code>--git-hooks</code> / <code>--no-git-hooks</code></td><td>يكتب <code>.githooks/commit-msg</code> ويشغّل <code>git config core.hooksPath .githooks</code> حين يكون جذر التطبيق مستودع <bdi>git</bdi>. ويُبقي مسار الخطافات المضبوط مسبقًا (مثل <code>.husky</code>)، ويُبقي إعداد <bdi>git</bdi> الافتراضي حين يحوي <code>.git/hooks</code> خطافًا ليس <code>.sample</code> (<code>edit by hand: .git/hooks has hooks; add .githooks/commit-msg to your hook manager</code>). يُسأل عنه أولًا لأنه يغيّر إعدادات <bdi>git</bdi> المحلية</td><td>المسجَّل، وإلا نعم</td></tr>
                         </tbody>
                     </table>
                 </div>
-                <p>يسجّل النمط في <code>config/blueprint.php</code> (وينشره إن لم يكن موجودًا)، ويمسح الإعدادات المخزّنة مؤقتًا، وفي <code>saas</code> و<code>tenant-saas</code> يولّد تعريفات الميزات والإعدادات وترحيلاتها، وفي <code>tenant-saas</code> يجهّز <bdi>stancl/tenancy</bdi> أيضًا.</p>
+                <p>يسجّل النمط في <code>config/blueprint.php</code> (وينشره إن لم يكن موجودًا)، ويمسح الإعدادات المخزّنة مؤقتًا، وفي <code>saas</code> و<code>tenant-saas</code> يولّد تعريفات الميزات والإعدادات وترحيلاتها، وفي <code>tenant-saas</code> يجهّز <bdi>stancl/tenancy</bdi> أيضًا. ويثبّت كل نمط حوكمة كود الذكاء الاصطناعي (انظر <code>docs/GOVERNANCE.md</code> في الحزمة): <code>AGENTS.md</code>، والدليل والمهارات في <code>.ai/</code>، وملفات الربط والخطافات للوكلاء المختارين، و<code>tests/Arch/StandardTest.php</code> (مع مجموعة اختبارات <code>Arch</code> في <code>phpunit.xml</code>)، و<code>phpstan.neon</code>، و<code>pint.json</code>، و<code>.github/workflows/blueprint.yml</code> (إصدار PHP من <code>composer.json</code>؛ يبني أصول الواجهة حين يوجد <code>package.json</code>، ثم يشغّل <code>composer check</code> و<code>engineering:pr-size</code> وفحص رسالة كل التزام في طلب الدمج)، وقالب طلب الدمج، وسكربتات Composer <code>check</code> و<code>check:dirty</code> و<code>pr-size</code>، و<code>'strict' =&gt; true</code>. تبقى الملفات التي عدّلتها كما هي (<code>kept (edited): &lt;path&gt;</code>)، والملفات التي لم يكتبها تنال كتلة معلَّمة أو دمجًا للخطافات أو سطر <code>edit by hand:</code>. وتُسجَّل الإجابات في <code>.ai/answers.json</code> لتكون افتراضيات التشغيل التالي. أضِف <code>.ai/</code> إلى المستودع؛ فلا يُتجاهَل منه إلا <code>.ai/.stop-blocks</code>، كي يتشارك الفريق الإجابات والسجلّ. وملفات الدليل والمهارات والربط المملوكة التي لم تعد إجابةٌ متغيّرة تحتاجها تُحذف (<code>removed &lt;path&gt;</code>)، أو تبقى إن عُدّلت (<code>edit by hand: &lt;path&gt; (no longer used)</code>)؛ و<code>AGENTS.md</code> الذي لم يستطع تحديثه ولا يزال يذكر موضوعًا محذوفًا ينال <code>edit by hand: AGENTS.md (lists &lt;path&gt;, which was removed)</code>؛ أما الكتل المعلَّمة والخطافات المدموجة لوكيل أزلته فتبقى لتحذفها بنفسك.</p>
                 <ul class="outcomes">
                     <li><span class="stamp">مرفوض</span> <code>Install aborted: environment is not compatible.</code></li>
+                    <li><span class="stamp">مرفوض</span> <code>Governance needs dev packages. Run: composer require --dev larastan/larastan:^3 pestphp/pest:^4</code> ثم <code>Nothing was changed.</code></li>
+                    <li><span class="stamp">مرفوض</span> وكيل أو واجهة غير معروفين، أو رابط ويب ليس <bdi>https</bdi> (و<code>http://</code> فقط لـ <code>localhost</code> و<code>*.test</code>)، أو <code>--web-url</code> دون <code>--frontend=api</code>: السبب ثم <code>Nothing was changed.</code></li>
                     <li><span class="stamp">مرفوض</span> <code>Unknown profile "&lt;value&gt;". Choose one of: basic, modular, saas, tenant-saas.</code></li>
                     <li><span class="stamp">مرفوض</span> الانتقال إلى نمط أدنى في الوضع غير التفاعلي: <code>Refusing to drop &lt;capabilities&gt;. Re-run with --allow-downgrade.</code> وفي الوضع التفاعلي يسأل: <code>This removes &lt;capabilities&gt; from the project. Continue?</code> (الافتراضي: لا).</li>
                     <li><span class="stamp">مرفوض</span> <code>Could not record the profile in config/blueprint.php.</code></li>
@@ -199,7 +241,7 @@
 
             <section class="index-card" aria-labelledby="make-crud">
                 <h3 class="index-card__title" id="make-crud">make:crud</h3>
-<pre><code><span class="prompt">$ </span>php artisan make:crud &lt;module&gt; &lt;entity&gt; [--fields=LIST] [--feature=KEY] [--api] [--web] [--permissions] [--owned]</code></pre>
+<pre><code><span class="prompt">$ </span>php artisan make:crud &lt;module&gt; &lt;entity&gt; [--fields=LIST] [--schema=PATH] [--feature=KEY] [--api] [--web] [--permissions] [--owned]</code></pre>
                 <div class="table-wrap">
                     <table>
                         <thead><tr><th scope="col">الوسيط / الخيار</th><th scope="col">المعنى</th><th scope="col">الافتراضي</th></tr></thead>
@@ -207,6 +249,7 @@
                             <tr><td><code>module</code></td><td>اسم الوحدة، مثل <code>Orders</code></td><td>إلزامي</td></tr>
                             <tr><td><code>entity</code></td><td>اسم الكيان بصيغة المفرد، مثل <code>Order</code></td><td>إلزامي</td></tr>
                             <tr><td><code>--fields=</code></td><td>قائمة <code>name:type</code> مفصولة بفواصل، مثل <code>"name:string,quantity:int,note:?string"</code></td><td>لا شيء، وعند إضافة جانب إلى <bdi>CRUD</bdi> موجود يُعاد استخدام الحقول الموجودة</td></tr>
+                            <tr><td><code>--schema=</code></td><td>ملف <bdi>YAML</bdi> للكيان (تعدادات، مفاتيح أجنبية، فهارس، حذف ناعم)، انظر <code>docs/SCHEMA-DSL.md</code> في الحزمة. يحتاج إلى <code>symfony/yaml</code> (<code>composer require symfony/yaml</code>)، وبدونه يرفض الأمر التنفيذ. لا يُجمع مع <code>--fields</code></td><td>لا شيء</td></tr>
                             <tr><td><code>--feature=</code></td><td>مفتاح الميزة الذي يجب أن يكون مفعّلًا لهذه المسارات (<bdi>saas</bdi>، <bdi>tenant-saas</bdi>)، ويضيف الوسيط <code>feature:&lt;key&gt;</code></td><td>لا شيء (بلا بوابة)</td></tr>
                             <tr><td><code>--api</code></td><td><bdi>JSON API</bdi></td><td>مفعّل عند عدم تمرير <code>--api</code> ولا <code>--web</code></td></tr>
                             <tr><td><code>--web</code></td><td>صفحات <bdi>Blade</bdi></td><td>معطّل</td></tr>
@@ -402,6 +445,7 @@
                     <thead><tr><th scope="col">المفتاح</th><th scope="col">الافتراضي</th><th scope="col">المعنى</th></tr></thead>
                     <tbody>
                         <tr><td><code>profile</code></td><td><code>null</code></td><td>نمط المشروع، ويكتبه <code>engineering:install</code></td></tr>
+                        <tr><td><code>strict</code></td><td><code>false</code></td><td>عندما تكون القيمة <code>true</code> تمامًا: نماذج صارمة خارج الإنتاج (التحميل الكسول والسمات المفقودة أو المُهمَلة بصمت ترمي استثناءً)، ورفض أوامر قاعدة البيانات المدمِّرة في الإنتاج، وتواريخ غير قابلة للتغيير. يكتب <code>engineering:install</code> القيمة <code>true</code>، وتحديث الحزمة وحده لا يغيّر شيئًا</td></tr>
                         <tr><td><code>module_path</code></td><td><code>'app/Modules'</code></td><td>مكان الوحدات، ويجب أن يكون داخل <code>app/</code></td></tr>
                         <tr><td><code>shared_path</code></td><td><code>'app/Shared'</code></td><td>مكان توليد تعريفات الميزات والإعدادات، ويجب أن يكون داخل <code>app/</code></td></tr>
                         <tr><td><code>stub_path</code></td><td><code>null</code></td><td>مجلد لتجاوز القوالب، يُجرَّب قبل <code>stubs/blueprint</code> وقوالب الحزمة</td></tr>
@@ -427,6 +471,8 @@
                         <tr><td><code>idempotency.header</code>, <code>idempotency.ttl</code>, <code>idempotency.lock_seconds</code>, <code>idempotency.wait_seconds</code></td><td><code>Idempotency-Key</code>, <code>86400</code>, <code>30</code>, <code>10</code></td><td>وسيط اختياري <code>idempotent</code>: إعادة تشغيل، 409 عند اختلاف الحمولة، قفل Cache أثناء التنفيذ (يفضّل redis في الإنتاج)</td></tr>
                         <tr><td><code>architecture.forbidden_cross_module_segments</code></td><td>Controllers, Requests, Models, …</td><td>أجزاء الاستيراد بين الوحدات التي يمنعها <code>engineering:architecture</code></td></tr>
                         <tr><td><code>architecture.allowed_cross_module_segments</code></td><td>Actions, Queries, Events, Jobs</td><td>أجزاء مسموح استيرادها كواجهة عامة بين الوحدات</td></tr>
+                        <tr><td><code>pr_size.lines</code>, <code>pr_size.files</code></td><td><code>300</code>, <code>10</code></td><td>أقصى عدد أسطر وملفات متغيرة في طلب الدمج مقارنة بفرعه الأساسي (<code>engineering:pr-size</code>)</td></tr>
+                        <tr><td><code>pr_size.exclude</code></td><td>tests/**, *.lock, package-lock.json, pnpm-lock.yaml, lang/*.json, database/migrations/**, public/build/**</td><td>أنماط <code>fnmatch</code> للمسارات التي لا يحسبها <code>engineering:pr-size</code></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -463,11 +509,11 @@
                 <table>
                     <thead><tr><th scope="col">الاسم</th><th scope="col">طريقة التسجيل</th><th scope="col">الأثر</th></tr></thead>
                     <tbody>
-                        <tr><td><code>SetLocale</code></td><td>يُلحق بالمجموعتين <code>web</code> و<code>api</code></td><td><bdi>API</bdi> (<code>api/*</code> أو <bdi>JSON</bdi>): <code>Accept-Language</code>. الويب: اختيار الجلسة. ثم الإعداد <code>app.language</code>، ثم <code>app.locale</code>. لا تُحتسب إلا القيم الموجودة في <code>blueprint.locales</code>.</td></tr>
+                        <tr><td><code>SetLocale</code></td><td>يُلحق بالمجموعتين <code>web</code> و<code>api</code></td><td>اختيار الجلسة أولًا. <bdi>API</bdi> (<code>api/*</code> أو <bdi>JSON</bdi>) بدونه: <code>Accept-Language</code>. ثم الإعداد <code>app.language</code>، ثم <code>app.locale</code>. لا تُحتسب إلا القيم الموجودة في <code>blueprint.locales</code>.</td></tr>
                         <tr><td><code>feature</code></td><td>اسم مستعار لوسيط المسار (<code>EnsureFeatureEnabled</code>)</td><td><code>feature:&lt;key&gt;[,&lt;key&gt;...]</code>: يعيد 403 <code>This feature is not enabled.</code> ما لم تكن كل الميزات المذكورة مفعّلة</td></tr>
                         <tr><td><code>tenant</code></td><td>مجموعة، في <bdi>tenant-saas</bdi> فقط</td><td><code>InitializeTenancyByDomain</code>، <code>PreventAccessFromCentralDomains</code>، ونطاقات المستأجرين غير المعروفة تعيد 404</td></tr>
                         <tr><td><code>central</code></td><td>مجموعة، في <bdi>tenant-saas</bdi> فقط</td><td><code>CentralDomainsOnly</code>: يعيد 404 ما لم يكن المضيف في <code>tenancy.central_domains</code></td></tr>
-                        <tr><td><code>ScopeSessionToDomain</code></td><td>يُلحق بمجموعة <code>web</code>، في <bdi>tenant-saas</bdi> فقط</td><td>الجلسة التي بدأت في مستأجر (أو في التطبيق المركزي) تُرفض في غيره: 403 <code>This session belongs to another site.</code></td></tr>
+                        <tr><td><code>ScopeSessionToDomain</code></td><td>يُلحق بمجموعة <code>web</code>، في <bdi>tenant-saas</bdi> فقط</td><td>الجلسة التي بدأت في مستأجر (أو في التطبيق المركزي) تُفرَّغ في غيره وتأخذ معرّفًا جديدًا، فيبدأ الزائر جلسة جديدة هناك.</td></tr>
                     </tbody>
                 </table>
             </div>

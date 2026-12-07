@@ -8,12 +8,12 @@ The repo delivers **three integrated products**:
 ┌─────────────────────────────────────────────────────────────┐
 │              Laravel Engineering Blueprint (LEB)             │
 ├─────────────────┬─────────────────────┬─────────────────────┤
-│ 1. Engineering  │ 2. Laravel Toolkit  │ 3. AI Engineering   │
-│    Standard     │    (runtime)        │    Kit              │
+│ 1. Engineering  │ 2. Laravel Toolkit  │ 3. AI code          │
+│    Standard     │    (runtime)        │    governance       │
 ├─────────────────┼─────────────────────┼─────────────────────┤
-│ docs/           │ Package + Artisan   │ kit/ skills, rules, │
-│ PHASE-0 specs   │ generators, Shared  │ leb-install, agent  │
-│ rules.md        │ features, tenancy   │ workflows           │
+│ docs/           │ Package + Artisan   │ kit/ guide, checks, │
+│ PHASE-0 specs   │ generators, Shared  │ agent adapters and  │
+│ rules.md        │ features, tenancy   │ hooks               │
 └─────────────────┴─────────────────────┴─────────────────────┘
 ```
 
@@ -33,13 +33,13 @@ The repo delivers **three integrated products**:
 
 **Rule:** Generators implement the Standard; gaps are tracked in [GENERATOR-ROADMAP.md](./GENERATOR-ROADMAP.md) and [SECURITY-GENERATION.md](./SECURITY-GENERATION.md).
 
-## 3. AI Engineering Kit (differentiator)
+## 3. AI code governance (differentiator)
 
-**What:** Portable skills and rules so Cursor, Codex, Claude, Antigravity, Gemini, and others use the **same commands and specs**.
+**What:** One code standard for every agent (Claude Code, Cursor, Codex, Gemini, Copilot): a short guide in the app, checks that fail when the standard is broken, and agent hooks that run the checks before the agent says it is done.
 
-**Where:** `kit/`, `bin/leb-install`, [AI-WORKFLOW.md](./AI-WORKFLOW.md).
+**Where:** `kit/` (guide, adapters, checks), written into the app by `php artisan engineering:install`; [GOVERNANCE.md](./GOVERNANCE.md), [CODE-STANDARD.md](./CODE-STANDARD.md), [AI-WORKFLOW.md](./AI-WORKFLOW.md).
 
-**Target workflow:** Agent reads architecture → picks module → applies rules → runs `make:*` → runs tests/static analysis → checks architecture → reports what it could not safely do.
+**Target workflow:** Agent reads `AGENTS.md` → plans a small PR → writes the test, then the code → `composer check` → `composer pr-size` → commits in the set format → reports what it could not safely do.
 
 ## What belongs where
 

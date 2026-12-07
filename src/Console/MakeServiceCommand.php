@@ -32,7 +32,7 @@ class MakeServiceCommand extends ModuleClassCommand
     protected function values(string $module, string $moduleNamespace, string $class): array|string
     {
         $imports = [];
-        $data = null;
+        $dataClass = null;
         $dataInput = trim((string) $this->option('data'));
 
         if ($dataInput !== '') {
@@ -54,13 +54,13 @@ class MakeServiceCommand extends ModuleClassCommand
                 return "Data class \"{$dataName}\" not found in {$dataFolder}. Create it with php artisan make:dto {$module} {$dataName}.";
             }
 
-            $data = pathinfo($file, PATHINFO_FILENAME);
-            $imports[] = "{$moduleNamespace}\\Data\\{$data}";
+            $dataClass = pathinfo($file, PATHINFO_FILENAME);
+            $imports[] = "{$moduleNamespace}\\Data\\{$dataClass}";
         }
 
         return [
             'imports' => $this->imports($imports),
-            'parameters' => $data === null ? '' : "{$data} \$data",
+            'parameters' => $dataClass === null ? '' : $dataClass.' $'.lcfirst($dataClass),
             'body' => "        // ...\n",
         ];
     }

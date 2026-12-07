@@ -7,7 +7,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Writes a set of new files; if any write fails, removes everything it created.
+ * Writes a set of files; if any write fails, removes the files it created and restores the ones it replaced.
  */
 final class FileWriter
 {
@@ -16,6 +16,9 @@ final class FileWriter
 
     /** @var list<string> */
     private array $createdDirectories = [];
+
+    /** @var array<string, string> path => contents before this writer replaced it */
+    private array $replaced = [];
 
     public function __construct(private readonly Filesystem $files) {}
 
@@ -29,6 +32,11 @@ final class FileWriter
         try {
             foreach ($contents as $path => $body) {
                 $this->makeDirectory(dirname($path));
+
+                if (is_file($path) && ! array_key_exists($path, $this->replaced)) {
+                    $this->replaced[$path] = (string) file_get_contents($path);
+                }
+
                 $this->files->put($path, $body);
                 $this->written[] = $path;
             }
@@ -42,7 +50,11 @@ final class FileWriter
     public function rollback(): void
     {
         foreach (array_reverse($this->written) as $path) {
-            @unlink($path);
+            if (array_key_exists($path, $this->replaced)) {
+                @file_put_contents($path, $this->replaced[$path]);
+            } else {
+                @unlink($path);
+            }
         }
 
         foreach (array_reverse($this->createdDirectories) as $directory) {
@@ -51,6 +63,7 @@ final class FileWriter
 
         $this->written = [];
         $this->createdDirectories = [];
+        $this->replaced = [];
     }
 
     private function makeDirectory(string $directory): void

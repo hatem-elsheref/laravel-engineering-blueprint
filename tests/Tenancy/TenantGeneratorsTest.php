@@ -97,7 +97,7 @@ it('puts tenant crud migrations in the tenant folder', function () {
     expect(glob(database_path('migrations/tenant/*_create_orders_table.php')))->toHaveCount(1)
         ->and(glob(database_path('migrations/*_create_orders_table.php')))->toBe([])
         ->and(file_get_contents(base_path('tests/Feature/Modules/Orders/OrderApiTest.php')))
-        ->toContain('uses(InteractsWithTenancy::class, DatabaseMigrations::class, Best\\Blueprint\\Testing\\ActsAsApiUser::class);')
+        ->toContain('uses(InteractsWithTenancy::class, DatabaseMigrations::class, ActsAsApiUser::class);')
         ->toContain("\$this->tenantUrl('/api/orders')")
         ->toContain('denies authenticated users until OrderPolicy allows access')
         ->toContain('$this->tenant = $this->createTestTenant();');

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end check: build fresh Laravel apps for each profile, install this package from the local
-# path, generate code with its commands, migrate, run the generated tests and cache routes.
+# path, generate code with its commands, migrate, run the installed checks (composer check: Pint,
+# Larastan, Pest with the arch tests, strict mode on) and cache routes. The governance profile plants
+# code the checks must reject.
 #
 #   bin/e2e                         all profiles, latest Laravel
 #   bin/e2e --profile=saas          one profile (comma-separated list allowed)
@@ -9,7 +11,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROFILES="basic,modular,saas,tenant-saas"
+PROFILES="basic,modular,saas,tenant-saas,governance"
 LARAVEL="^13.0"
 KEEP=0
 
@@ -50,7 +52,7 @@ new_app() {
   run "$app" composer require "best/laravel-engineering-blueprint:*" -W --no-interaction -q || return 1
   run "$app" composer require "spatie/laravel-permission:^8.0" -W --no-interaction -q || return 1
   run "$app" composer remove phpunit/phpunit --dev --no-interaction -q || return 1
-  run "$app" composer require pestphp/pest --dev -W --no-interaction -q || return 1
+  run "$app" composer require pestphp/pest "larastan/larastan:^3" --dev -W --no-interaction -q || return 1
   (cd "$app" && ./vendor/bin/pest --init --no-interaction </dev/null >/dev/null 2>&1) || true
   if [[ "$tenancy" == 1 ]]; then
     run "$app" composer require "stancl/tenancy:^3.10" -W --no-interaction -q || return 1
@@ -65,38 +67,68 @@ check_routes() {
   run "$app" php artisan route:clear || return 1
 }
 
+GOVERNANCE=(--agents=claude,cursor --no-git-hooks -n)
 FIELDS='name:string,price:?float,active:bool,tags:array,releasedAt:?Carbon\CarbonImmutable'
 
 profile_basic() {
   local app="$1"
   new_app "$app" 0 || return 1
-  run "$app" php artisan engineering:install --profile=basic --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=basic --permissions "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan permissions:sync || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
 }
 
 profile_modular() {
   local app="$1"
   new_app "$app" 0 || return 1
-  run "$app" php artisan engineering:install --profile=modular --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=modular --permissions "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan make:module Shop --api --web || return 1
   run "$app" php artisan make:crud Shop Product --api --web --permissions --owned "--fields=$FIELDS" || return 1
   run "$app" php artisan make:module Billing --api || return 1
   run "$app" php artisan make:crud Billing Invoice --api --api-envelope --open-policy --fields=title:string || return 1
+  run "$app" php artisan make:nested-crud Billing Invoice InvoiceLine --open-policy --api-envelope --fields=sku:string,quantity:int || return 1
   run "$app" php artisan make:dto Shop ProductSummary --fields=name:string || return 1
   run "$app" php artisan make:action Shop PublishProduct --transaction || return 1
+  # A schema CRUD with an enum, a text column, a unique column and a relation to an existing model.
+  cat >"$app/review.yaml" <<'YAML'
+fields:
+  - name: title
+    type: string
+    unique: true
+  - name: body
+    type: text
+    nullable: true
+  - name: rating
+    type: enum
+    enum: ReviewRating
+    cases: [good, bad]
+  - name: productId
+    type: foreignId
+    references: products
+    model: Product
+    onDelete: cascade
+filters:
+  - column: rating
+    type: equals
+YAML
+  # Laravel 13's skeleton has no symfony/yaml; some Laravel 12 dependency sets pull it in.
+  if [[ ! -d "$app/vendor/symfony/yaml" ]]; then
+    expect_output "$app" '--schema needs symfony/yaml' php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
+    run "$app" composer require symfony/yaml -W --no-interaction -q || return 1
+  fi
+  run "$app" php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan permissions:sync || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
 }
 
 profile_saas() {
   local app="$1"
   new_app "$app" 0 || return 1
-  run "$app" php artisan engineering:install --profile=saas --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=saas --permissions "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan features:sync || return 1
   run "$app" php artisan make:module Shop --api --web || return 1
@@ -106,18 +138,18 @@ profile_saas() {
   run "$app" php artisan feature:disable orders || return 1
   run "$app" php artisan feature:enable orders || return 1
   run "$app" php artisan setting:set orders.auto_confirm true || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
 }
 
 profile_tenant_saas() {
   local app="$1"
   new_app "$app" 1 || return 1
-  run "$app" php artisan engineering:install --profile=tenant-saas -n || return 1
+  run "$app" php artisan engineering:install --profile=tenant-saas "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan tenant:create acme || return 1
   # Permissions added to an app that already has a tenant: the sync refuses until the tenant is migrated.
-  run "$app" php artisan engineering:install --profile=tenant-saas --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=tenant-saas --permissions "${GOVERNANCE[@]}" || return 1
   if (cd "$app" && php artisan permissions:sync) >>"$LOG" 2>&1; then
     log "  ✗ permissions:sync should refuse a tenant without permission tables"; return 1
   fi
@@ -132,13 +164,171 @@ profile_tenant_saas() {
   run "$app" php artisan make:crud Shop Product --api --web --feature=orders --permissions --owned "--fields=$FIELDS" || return 1
   run "$app" php artisan make:module Admin --api --web --central || return 1
   run "$app" php artisan make:crud Admin Plan --api --web --permissions --fields=title:string || return 1
+  run "$app" php artisan make:nested-crud Admin Plan PlanPrice --permissions --fields=amount:int || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan tenants:migrate || return 1
   run "$app" php artisan permissions:sync || return 1
   run "$app" php artisan permissions:sync --central || return 1
   run "$app" php artisan feature:enable orders --tenant=acme || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
+}
+
+# Plants a file, expects composer check to fail naming the rule, then removes the file.
+rejects() {
+  local app="$1" rule="$2" file="$3" source="$4" out="$WORK/planted.log"
+  mkdir -p "$(dirname "$app/$file")"
+  printf '%s\n' "$source" >"$app/$file"
+  # A wide terminal keeps Pest from cutting long test names, which the grep below needs.
+  (cd "$app" && COLUMNS=300 composer check) >"$out" 2>&1
+  local status=$?
+  cat "$out" >>"$LOG"
+  rm -f "$app/$file"
+  # Pest's agent output writes test names with underscores for spaces.
+  if [[ "$status" == 0 ]] || ! tr '_' ' ' <"$out" | grep -qF -- "$rule"; then
+    log "  ✗ composer check should reject $file with \"$rule\" (exit $status)"
+    tail -n 30 "$out" | sed 's/^/      /'
+    return 1
+  fi
+  log "  ✓ composer check rejects $file: $rule"
+}
+
+# Runs a command that must fail, with the given message in its output.
+expect_output() {
+  local app="$1" message="$2" out="$WORK/expected.log"; shift 2
+  (cd "$app" && "$@") >"$out" 2>&1
+  local status=$?
+  cat "$out" >>"$LOG"
+  if [[ "$status" == 0 ]] || ! grep -qF -- "$message" "$out"; then
+    log "  ✗ $* should fail with \"$message\" (exit $status)"
+    tail -n 30 "$out" | sed 's/^/      /'
+    return 1
+  fi
+  log "  ✓ $* fails: $message"
+}
+
+# The Stop hook's check analyses app code only: a Pest test Larastan rejects is left to Pest.
+dirty_check() {
+  local app="$1"
+  mkdir -p "$app/app/Support"
+  cat >"$app/tests/Feature/UpTest.php" <<'PHP'
+<?php
+
+it('answers the health check', function () {
+    $this->getJson('/up')->assertOk();
+});
+PHP
+  greeting() {
+    printf '<?php\n\nnamespace App\\Support;\n\nfinal class Greeting\n{\n    public function text(string $name): string\n    {\n        return %s;\n    }\n}\n' "$1" >"$app/app/Support/Greeting.php"
+  }
+  greeting '"Hello {$name}"'
+  local status=0
+  expect_output "$app" 'TestCall::getJson()' vendor/bin/phpstan analyse --no-progress --memory-limit=1G tests/Feature/UpTest.php || status=1
+  [[ "$status" == 0 ]] && { run "$app" composer check:dirty || status=1; }
+  greeting 'strlen($name)'
+  [[ "$status" == 0 ]] && { expect_output "$app" 'return.type' composer check:dirty || status=1; }
+  rm -rf "$app/app/Support" "$app/tests/Feature/UpTest.php"
+  return "$status"
+}
+
+workflows() { (cd "$1" && find .github -type f ! -name blueprint.yml ! -name pull_request_template.md -exec shasum {} + 2>/dev/null | sort); }
+
+profile_governance() {
+  local app="$1" before
+  new_app "$app" 0 || return 1
+  run "$app" git init -q -b main || return 1
+  run "$app" git config user.email e2e@example.test || return 1
+  run "$app" git config user.name e2e || return 1
+  # The app's own CI file, which the install must leave alone.
+  mkdir -p "$app/.github/workflows"
+  printf 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: composer test\n' >"$app/.github/workflows/ci.yml"
+  run "$app" git add -A || return 1
+  run "$app" git commit -q -m "chore: start" || return 1
+  before="$(workflows "$app")"
+  run "$app" php artisan engineering:install --profile=basic --agents=claude,cursor --git-hooks -n || return 1
+  if [[ -z "$before" || "$(workflows "$app")" != "$before" ]]; then
+    log "  ✗ the app's own workflows changed"; return 1
+  fi
+  log "  ✓ the app's own workflows are unchanged ($(wc -l <<<"$before" | tr -d ' ') files)"
+  run "$app" composer check || return 1
+  run "$app" git add -A || return 1
+  run "$app" git commit -q -m "chore: install the blueprint governance" || return 1
+
+  dirty_check "$app" || return 1
+
+  rejects "$app" 'Attempted to lazy load [posts]' tests/Feature/LazyPostsTest.php "$(cat <<'PHP'
+<?php
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+it('reads every post', function () {
+    User::resolveRelationUsing('posts', fn (User $user): HasMany => $user->hasMany(User::class, 'id'));
+    User::factory()->count(2)->create();
+
+    User::all()->each(fn (User $user) => $user->posts);
+});
+PHP
+)" || return 1
+  rejects "$app" 'does not query the database' app/Http/Controllers/ReportController.php "$(cat <<'PHP'
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+
+class ReportController extends Controller
+{
+    public function index(): JsonResponse
+    {
+        return response()->json(DB::table('users')->get());
+    }
+}
+PHP
+)" || return 1
+  rejects "$app" 'no debug calls' app/Http/Controllers/DebugController.php "$(cat <<'PHP'
+<?php
+
+namespace App\Http\Controllers;
+
+class DebugController extends Controller
+{
+    public function index(): never
+    {
+        dd(1);
+    }
+}
+PHP
+)" || return 1
+  rejects "$app" 'actions are final' app/Actions/PublishPost.php "$(cat <<'PHP'
+<?php
+
+namespace App\Actions;
+
+class PublishPost
+{
+    public function handle(): bool
+    {
+        return true;
+    }
+}
+PHP
+)" || return 1
+  rmdir "$app/app/Actions" 2>/dev/null
+
+  run "$app" git checkout -q -b feature/large || return 1
+  seq 1 400 | sed 's/^/line /' >"$app/large.txt"
+  run "$app" git add large.txt || return 1
+  run "$app" git commit -q -m "feat: add a large file" || return 1
+  expect_output "$app" 'Too large: split this into smaller PRs.' php artisan engineering:pr-size --base=main || return 1
+
+  echo change >>"$app/large.txt"
+  run "$app" git add large.txt || return 1
+  expect_output "$app" 'Subject must look like' git commit -q -m "Added stuff" || return 1
 }
 
 IFS=',' read -r -a SELECTED <<<"$PROFILES"
@@ -157,7 +347,9 @@ done
 
 log "── results"
 for line in "${RESULTS[@]}"; do log "  $line"; done
-log "log: $LOG"
+LAST="${TMPDIR:-/tmp}/leb-e2e-last.log"
+cp "$LOG" "$LAST"
+log "log: $LAST"
 
 if [[ "$KEEP" == 1 ]]; then
   log "apps kept in $WORK"

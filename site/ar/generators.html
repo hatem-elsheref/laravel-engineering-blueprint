@@ -52,7 +52,7 @@
                 <li>كل شيء يُبنى ويُفحص في الذاكرة أولًا. إذا فشل أي فحص، لا يُكتب شيء.</li>
                 <li>لا تستبدل أي ملف أبدًا. وجود ملف أو وحدة بالاسم نفسه (مع تجاهل حالة الأحرف) يؤدي إلى الرفض.</li>
                 <li>تُحوَّل الأسماء إلى صيغة <bdi>StudlyCase</bdi> (<code>orders</code> تصبح <code>Orders</code>)، ويطبع الأمر الاسم الذي استخدمه.</li>
-                <li>استخدم الأوامر. لا تنسخ القوالب ولا تملأها يدويًا.</li>
+                <li>هي أدوات مساعدة اختيارية. ما تكتبه مسودة أولى تخضع للدليل والفحوص نفسها التي يخضع لها الكود الذي تكتبه بنفسك.</li>
             </ul>
 
             <h2 id="make-module"><bdi>make:module</bdi></h2>
@@ -91,7 +91,7 @@
             <section class="index-card" aria-labelledby="card-make-action">
                 <h3 class="index-card__title" id="card-make-action">make:action Orders CancelOrder --data=OrderData --transaction</h3>
                 <ul class="outcomes">
-                    <li><span class="stamp stamp--ok">أُنشئ</span> <code>app/Modules/Orders/Actions/CancelOrder.php</code> مع <code>handle(OrderData $data): void</code>، وجسمها داخل <code>DB::transaction</code>.</li>
+                    <li><span class="stamp stamp--ok">أُنشئ</span> <code>app/Modules/Orders/Actions/CancelOrder.php</code> مع <code>handle(OrderData $orderData): void</code>، وجسمها داخل <code>DB::transaction</code>.</li>
                     <li><span class="stamp">مرفوض</span> إذا لم يكن <code>OrderData</code> موجودًا في <code>app/Modules/Orders/Data/</code>. أصناف البيانات يجب أن تأتي من الوحدة نفسها.</li>
                     <li><span class="stamp stamp--note">ملاحظة</span> الاسم الذي ينتهي بـ <code>Action</code> يحصل على تلميح: اسم المجلد يقول ذلك أصلًا (<code>CancelOrder</code> وليس <code>CancelOrderAction</code>).</li>
                 </ul>

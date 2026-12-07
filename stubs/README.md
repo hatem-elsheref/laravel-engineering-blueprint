@@ -4,8 +4,6 @@ Templates rendered by the package's Artisan generators. Placeholders (`{{ ... }}
 
 To customize, publish them with `php artisan vendor:publish --tag=blueprint-stubs` (copied to `stubs/blueprint/`, used automatically) or point `blueprint.stub_path` at your own folder. A stub that leaves a placeholder unfilled, no longer declares the expected class, drops the required `->names('api.{{ uri }}')`, or would drop a requested feature gate or permissions mode is refused before anything is written.
 
-The copy of this folder that `bin/leb-install` puts in `laravel-engineering-blueprint/stubs/` is reference only; the commands never read it.
-
 | File | Used by |
 |------|---------|
 | `module-provider.stub` | `make:module` — module `Provider.php` |
@@ -48,6 +46,7 @@ The copy of this folder that `bin/leb-install` puts in `laravel-engineering-blue
 | `test-web-tenant.stub` | `make:crud --web` in a tenant module (tenant-saas) — Pest web tests on a real test tenant |
 | `tenant-model.stub` | `engineering:install --profile=tenant-saas` — `app/Models/Tenant.php` |
 | `tenant-routes.stub` | `engineering:install --profile=tenant-saas` — empty `routes/tenant.php` group |
+| `tenancy-service-provider.stub` | `engineering:install --profile=tenant-saas` — stancl's `TenancyServiceProvider` with return types, so Larastan level 6 passes |
 | `features-definitions.stub` | `engineering:install` (saas, tenant-saas) — `app/Shared/Features/Features.php` |
 | `settings-definitions.stub` | `engineering:install` (saas, tenant-saas) — `app/Shared/Settings/Settings.php` |
 | `features-migration.stub` | `engineering:install` — `features` table (tenant migrations in tenant-saas) |
