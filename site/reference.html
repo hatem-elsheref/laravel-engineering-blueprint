@@ -52,6 +52,7 @@
                     <tbody>
                         <tr><td><a href="#engineering-about"><code>engineering:about</code></a></td><td>Show Laravel Engineering Blueprint version and environment compatibility</td></tr>
                         <tr><td><a href="#engineering-install"><code>engineering:install</code></a></td><td>Set up this app with a Laravel Engineering Blueprint project profile</td></tr>
+                        <tr><td><a href="#engineering-pr-size"><code>engineering:pr-size</code></a></td><td>Check that the change against the base branch is small enough to review</td></tr>
                         <tr><td><a href="#make-module"><code>make:module</code></a></td><td>Create a business module in app/Modules and register its provider</td></tr>
                         <tr><td><a href="#make-dto"><code>make:dto</code></a></td><td>Create a Data class (typed, immutable) in a module</td></tr>
                         <tr><td><a href="#make-action"><code>make:action</code></a></td><td>Create an Action (one business operation) in a module</td></tr>
@@ -86,6 +87,17 @@
                 <ul class="outcomes">
                     <li><span class="stamp">Success</span> Exit 0 — no violations (or no module directory).</li>
                     <li><span class="stamp">Refused</span> Exit 1 — violations listed; tune rules in <code>blueprint.architecture</code>.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-pr-size">
+                <h3 class="index-card__title" id="engineering-pr-size">engineering:pr-size</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:pr-size [--base=origin/main] [--lines=N] [--files=N]</code></pre>
+                <p>Counts added plus deleted lines and changed files against the merge base of <code>--base</code> and <code>HEAD</code>. Committed, staged, unstaged and untracked changes all count. A rename counts once; a binary file counts as one file with 0 lines. Paths matching <code>blueprint.pr_size.exclude</code> (<code>fnmatch</code>, <code>*</code> also matches <code>/</code>) are skipped. <code>--lines</code> and <code>--files</code> override the config limits.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">Success</span> Exit 0 — within the limits; prints <code>PR size: N lines, M files (limit 300 / 10).</code></li>
+                    <li><span class="stamp">Refused</span> Exit 1 — over a limit; prints the count and the counted files.</li>
+                    <li><span class="stamp">Refused</span> Exit 2 — base not found (or no merge base), or a limit that is not a positive integer.</li>
                 </ul>
             </section>
 
@@ -430,6 +442,8 @@
                         <tr><td><code>idempotency.header</code>, <code>idempotency.ttl</code>, <code>idempotency.lock_seconds</code>, <code>idempotency.wait_seconds</code></td><td><code>Idempotency-Key</code>, <code>86400</code>, <code>30</code>, <code>10</code></td><td>Optional <code>idempotent</code> middleware: replay, 409 on payload mismatch, cache lock while the handler runs (use redis in production)</td></tr>
                         <tr><td><code>architecture.forbidden_cross_module_segments</code></td><td>Controllers, Requests, Models, …</td><td>Cross-module import segments blocked by <code>engineering:architecture</code></td></tr>
                         <tr><td><code>architecture.allowed_cross_module_segments</code></td><td>Actions, Queries, Events, Jobs</td><td>Cross-module import segments allowed as public module APIs</td></tr>
+                        <tr><td><code>pr_size.lines</code>, <code>pr_size.files</code></td><td><code>300</code>, <code>10</code></td><td>Most changed lines and files a PR may have against its base (<code>engineering:pr-size</code>)</td></tr>
+                        <tr><td><code>pr_size.exclude</code></td><td>tests/**, *.lock, lang/*.json, database/migrations/**</td><td><code>fnmatch</code> patterns for paths <code>engineering:pr-size</code> does not count</td></tr>
                     </tbody>
                 </table>
             </div>

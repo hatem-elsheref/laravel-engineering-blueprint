@@ -52,6 +52,7 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 |---------|------|
 | `engineering:about` | Version and environment compatibility |
 | `engineering:architecture` `[--path=]` | Scan modules for cross-module import violations (not available on the `basic` profile) ([MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
+| `engineering:pr-size` `[--base=origin/main] [--lines=] [--files=]` | Fail (exit 1) when the change against the base is over 300 lines or 10 files, tests, lockfiles, `lang/*.json` and migrations excluded; exit 2 for an unknown base ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
 | `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions] [--secure]` | Set or change the project profile; `--permissions` sets up roles and permissions (needs spatie/laravel-permission); `--secure` turns on route auth for generated CRUD ([AUTHENTICATION.md](docs/AUTHENTICATION.md)) |
 | `make:module {name} [--api] [--web] [--central]` | Module with `Provider.php` and optional `routes/api.php`, `routes/web.php`; `--central` = platform module (tenant-saas) |
 | `make:dto {module} {name} [--fields=]` | Typed, immutable Data class |
@@ -123,6 +124,7 @@ Enable route auth via `blueprint.route_auth` / `route_auth_web`, `make:crud --au
 | `pagination` | `per_page` (15) and `max_per_page` (100) for generated index endpoints |
 | `idempotency` | `header`, `ttl`, `lock_seconds`, `wait_seconds` for the optional `idempotent` route middleware ([docs/IDEMPOTENCY.md](docs/IDEMPOTENCY.md)) |
 | `architecture` | Rules used by `engineering:architecture` ([docs/MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
+| `pr_size` | `lines`, `files` and `exclude` patterns used by `engineering:pr-size` ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
 | `support.php`, `support.laravel` | Minimum supported versions |
 
 ## Customizing stubs

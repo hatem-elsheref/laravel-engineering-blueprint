@@ -160,6 +160,8 @@ Codex, Gemini and Copilot have no hooks. The guide tells them to run `composer c
 - At most 300 changed lines and 10 files against the base branch.
 - Not counted: `tests/**`, `*.lock`, `lang/*.json`, `database/migrations/**`.
 - Committed, uncommitted and untracked changes all count, because the agent runs the check before committing. A rename counts once. A binary file counts as one file with 0 lines.
+- Exclusions are `fnmatch` patterns matched against the repo-relative path; `*` also matches `/`, so `tests/**` covers nested paths and `*.lock` matches at any depth.
+- Exit codes: 0 within the limits, 1 over a limit, 2 when the base ref or its merge base is missing or `--lines`/`--files` is not a positive integer. `--lines` and `--files` override the config.
 - Larger work is split into a chain of PRs. CI fails above the limit.
 
 Config, in `config/blueprint.php`:

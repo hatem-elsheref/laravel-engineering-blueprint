@@ -53,6 +53,7 @@
                         <tr><td><a href="#engineering-about"><code>engineering:about</code></a></td><td>يعرض إصدار <bdi lang="en">Laravel Engineering Blueprint</bdi> وتوافق البيئة</td></tr>
                         <tr><td><a href="#engineering-architecture"><code>engineering:architecture</code></a></td><td>يفحص استيرادات الحدود بين الوحدات (<bdi lang="en">MODULE-BOUNDARIES</bdi>)</td></tr>
                         <tr><td><a href="#engineering-install"><code>engineering:install</code></a></td><td>يجهّز التطبيق بأحد أنماط <bdi lang="en">Laravel Engineering Blueprint</bdi></td></tr>
+                        <tr><td><a href="#engineering-pr-size"><code>engineering:pr-size</code></a></td><td>يتحقق أن حجم التغيير مقارنة بالفرع الأساسي صغير بما يكفي للمراجعة</td></tr>
                         <tr><td><a href="#make-module"><code>make:module</code></a></td><td>ينشئ وحدة أعمال في <code>app/Modules</code> ويسجّل مزوّد الخدمة الخاص بها</td></tr>
                         <tr><td><a href="#make-dto"><code>make:dto</code></a></td><td>ينشئ صنف بيانات (محدد الأنواع، غير قابل للتغيير) في وحدة</td></tr>
                         <tr><td><a href="#make-action"><code>make:action</code></a></td><td>ينشئ إجراء (عملية أعمال واحدة) في وحدة</td></tr>
@@ -87,6 +88,17 @@
                 <ul class="outcomes">
                     <li><span class="stamp">نجاح</span> رمز الخروج 0 — لا مخالفات.</li>
                     <li><span class="stamp">مرفوض</span> رمز الخروج 1 — قائمة المخالفات؛ عدّل <code>blueprint.architecture</code>.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-pr-size">
+                <h3 class="index-card__title" id="engineering-pr-size">engineering:pr-size</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:pr-size [--base=origin/main] [--lines=N] [--files=N]</code></pre>
+                <p>يحسب الأسطر المضافة والمحذوفة والملفات المتغيرة مقارنة بنقطة الدمج بين <code>--base</code> و<code>HEAD</code>. تُحسب التغييرات المُلتزم بها والمُجهَّزة وغير المُجهَّزة والملفات غير المتتبَّعة. إعادة التسمية تُحسب مرة واحدة، والملف الثنائي يُحسب ملفًا واحدًا بلا أسطر. تُتجاهل المسارات المطابقة لـ <code>blueprint.pr_size.exclude</code> (<code>fnmatch</code>، والرمز <code>*</code> يطابق <code>/</code> أيضًا). الخياران <code>--lines</code> و<code>--files</code> يتجاوزان حدود الإعدادات.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">نجاح</span> رمز الخروج 0 — ضمن الحدود؛ يطبع <code>PR size: N lines, M files (limit 300 / 10).</code></li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 1 — تجاوز أحد الحدين؛ يطبع العدد والملفات المحسوبة.</li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 2 — الفرع الأساسي غير موجود (أو لا توجد نقطة دمج)، أو حد ليس عددًا صحيحًا موجبًا.</li>
                 </ul>
             </section>
 
@@ -427,6 +439,8 @@
                         <tr><td><code>idempotency.header</code>, <code>idempotency.ttl</code>, <code>idempotency.lock_seconds</code>, <code>idempotency.wait_seconds</code></td><td><code>Idempotency-Key</code>, <code>86400</code>, <code>30</code>, <code>10</code></td><td>وسيط اختياري <code>idempotent</code>: إعادة تشغيل، 409 عند اختلاف الحمولة، قفل Cache أثناء التنفيذ (يفضّل redis في الإنتاج)</td></tr>
                         <tr><td><code>architecture.forbidden_cross_module_segments</code></td><td>Controllers, Requests, Models, …</td><td>أجزاء الاستيراد بين الوحدات التي يمنعها <code>engineering:architecture</code></td></tr>
                         <tr><td><code>architecture.allowed_cross_module_segments</code></td><td>Actions, Queries, Events, Jobs</td><td>أجزاء مسموح استيرادها كواجهة عامة بين الوحدات</td></tr>
+                        <tr><td><code>pr_size.lines</code>, <code>pr_size.files</code></td><td><code>300</code>, <code>10</code></td><td>أقصى عدد أسطر وملفات متغيرة في طلب الدمج مقارنة بفرعه الأساسي (<code>engineering:pr-size</code>)</td></tr>
+                        <tr><td><code>pr_size.exclude</code></td><td>tests/**, *.lock, lang/*.json, database/migrations/**</td><td>أنماط <code>fnmatch</code> للمسارات التي لا يحسبها <code>engineering:pr-size</code></td></tr>
                     </tbody>
                 </table>
             </div>

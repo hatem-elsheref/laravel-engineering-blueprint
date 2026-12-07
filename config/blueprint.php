@@ -66,4 +66,11 @@ return [
             'Jobs',
         ],
     ],
+
+    // engineering:pr-size — the most a PR may change against its base branch (GOVERNANCE.md)
+    'pr_size' => [
+        'lines' => 300,
+        'files' => 10,
+        'exclude' => ['tests/**', '*.lock', 'lang/*.json', 'database/migrations/**'], // fnmatch patterns; * crosses /
+    ],
 ];
