@@ -190,7 +190,7 @@ The installer never runs Composer. Without those two packages it refuses and wri
 |----------|------|---------|
 | Which agents does the team use? | `--agents=claude,cursor,codex,gemini,copilot` | `claude,cursor` |
 | Blade pages or an API? | `--frontend=blade\|api` | `blade` |
-| Web origins allowed by CORS (API only) | `--web-url=` (repeatable) | none |
+| Web origins allowed by CORS (API only; none allows no origin) | `--web-url=` (repeatable) | none |
 | Install the git `commit-msg` hook? | `--git-hooks` / `--no-git-hooks` | yes |
 
 `-n` uses the recorded answers (`.ai/answers.json`) or the defaults. The install writes `AGENTS.md`, the guide and skills in `.ai/`, the chosen agents' adapters, `tests/Arch/StandardTest.php`, `phpstan.neon`, `pint.json`, `.github/workflows/blueprint.yml`, a PR template, the Composer scripts `check`, `check:dirty` and `pr-size`, and `'strict' => true` in `config/blueprint.php`. Re-running is safe: a file you edited is kept (`--force` backs it up first), and files the installer did not write get a marked block, merged hooks or an `edit by hand:` line.

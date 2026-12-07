@@ -15,13 +15,17 @@ final class CorsSetup
         private readonly ProjectFiles $project,
     ) {}
 
-    /** @return list<string> */
+    /**
+     * Writes config/cors.php. Without web URLs no origin is allowed and the env files are left alone.
+     *
+     * @return list<string>
+     */
     public function run(GovernanceAnswers $answers): array
     {
         $lines = [];
         $env = new EnvFile($this->files);
 
-        foreach (['.env', '.env.example'] as $file) {
+        foreach ($answers->webUrls === [] ? [] : ['.env', '.env.example'] as $file) {
             foreach ($env->merge($this->root.'/'.$file, ['CORS_ALLOWED_ORIGINS' => $answers->corsOrigins()]) as $line) {
                 $lines[] = str_starts_with($line, 'added ') ? "{$line} to {$file}" : $line;
             }

@@ -4,6 +4,7 @@ namespace Best\Blueprint\Console;
 
 use Best\Blueprint\Console\Concerns\AsksGovernance;
 use Best\Blueprint\Flags\FlagSetup;
+use Best\Blueprint\Governance\DevPackages;
 use Best\Blueprint\Governance\GovernanceAnswers;
 use Best\Blueprint\Governance\GovernanceSetup;
 use Best\Blueprint\Permissions\PermissionsDetector;
@@ -47,8 +48,8 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        if (GovernanceSetup::devPackagesMissing()) {
-            $this->error(GovernanceSetup::DEV_PACKAGES);
+        if ($this->laravel->make(DevPackages::class)->missing()) {
+            $this->error(DevPackages::MISSING);
             $this->line('Nothing was changed.');
 
             return self::FAILURE;

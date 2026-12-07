@@ -1,6 +1,6 @@
 <?php
 
-use Best\Blueprint\Governance\GovernanceSetup;
+use Best\Blueprint\Governance\DevPackages;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Testing\PendingCommand;
@@ -12,7 +12,6 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    GovernanceSetup::$installed = null;
     File::delete([config_path('blueprint.php'), ...glob(config_path('blueprint.php.bak*'))]);
     File::deleteDirectory(app_path('Shared'));
     File::cleanDirectory(database_path('migrations'));
@@ -154,7 +153,7 @@ it('keeps an edited guide file and backs it up with --force', function () {
 });
 
 it('refuses without larastan and writes nothing', function () {
-    GovernanceSetup::$installed = fn (string $package): bool => $package !== 'larastan/larastan';
+    app()->instance(DevPackages::class, new DevPackages(fn (string $package): bool => $package !== 'larastan/larastan'));
 
     governanceInstall()
         ->expectsOutputToContain('Governance needs dev packages. Run: composer require --dev larastan/larastan:^3 pestphp/pest:^4')
@@ -184,10 +183,27 @@ it('writes cors only for the api frontend with credentials on the same root doma
         ->and(file_exists(base_path('.ai/guide/views.md')))->toBeFalse();
 })->with([
     'blade' => [['--frontend' => 'blade'], null],
-    'api without web' => [['--frontend' => 'api'], null],
     'same root domain' => [['--frontend' => 'api', '--web-url' => ['https://app.example.com']], 'true'],
     'other domain' => [['--frontend' => 'api', '--web-url' => ['https://shop.other.com']], 'false'],
 ]);
+
+it('writes cors with no allowed origins for the api frontend without web urls', function () {
+    File::delete(config_path('cors.php'));
+
+    governanceInstall(['--frontend' => 'api'])->expectsOutputToContain('created config/cors.php')->assertExitCode(0);
+
+    expect(file_get_contents(config_path('cors.php')))->toContain("'supports_credentials' => false,")
+        ->and(file_get_contents(base_path('.env.example')))->not->toContain('CORS_ALLOWED_ORIGINS');
+
+    file_put_contents(config_path('cors.php'), "<?php\n\nreturn [];\n");
+    File::delete(base_path('.ai/manifest.json'));
+
+    governanceInstall(['--frontend' => 'api'])
+        ->expectsOutputToContain('edit by hand: config/cors.php (paths api/*, sanctum/csrf-cookie; origins from CORS_ALLOWED_ORIGINS; supports_credentials false)')
+        ->assertExitCode(0);
+
+    expect(file_get_contents(config_path('cors.php')))->toBe("<?php\n\nreturn [];\n");
+});
 
 it('refuses bad answers before writing anything', function (array $options, string $error) {
     governanceInstall($options)
@@ -277,6 +293,7 @@ it('removes the guide and adapter files an earlier answer wrote', function () {
     governanceInstall(['--frontend' => 'blade', '--agents' => 'claude'])
         ->expectsOutputToContain('removed .ai/guide/api.md')
         ->expectsOutputToContain('removed .cursor/rules/laravel-standard.mdc')
+        ->doesntExpectOutputToContain('edit by hand: AGENTS.md')
         ->assertExitCode(0);
 
     expect(file_exists(base_path('.ai/guide/api.md')))->toBeFalse()
@@ -296,6 +313,31 @@ it('keeps an edited file that an earlier answer wrote', function () {
 
     expect(file_get_contents(base_path('.ai/guide/api.md')))->toBe("mine\n")
         ->and(file_get_contents(base_path('.ai/guide/notes.md')))->toBe("not ours\n");
+});
+
+it('asks to edit an edited AGENTS.md that lists a removed topic', function () {
+    governanceInstall(['--frontend' => 'api'])->assertExitCode(0);
+    file_put_contents(base_path('AGENTS.md'), file_get_contents(base_path('AGENTS.md'))."\nOur notes.\n");
+
+    governanceInstall(['--frontend' => 'blade'])
+        ->expectsOutputToContain('kept (edited): AGENTS.md')
+        ->expectsOutputToContain('removed .ai/guide/api.md')
+        ->expectsOutputToContain('edit by hand: AGENTS.md (lists .ai/guide/api.md, which was removed)')
+        ->assertExitCode(0);
+});
+
+it('leaves git config alone when .git/hooks holds hooks', function () {
+    $git = fn (string ...$arguments) => Process::path(base_path())->run(['git', ...$arguments]);
+    $git('init', '--quiet')->throw();
+    file_put_contents(base_path('.git/hooks/pre-commit'), "#!/bin/sh\nexit 0\n");
+
+    governanceInstall()
+        ->expectsOutputToContain('created .githooks/commit-msg')
+        ->expectsOutputToContain('edit by hand: .git/hooks has hooks; add .githooks/commit-msg to your hook manager')
+        ->doesntExpectOutputToContain('set git config core.hooksPath')
+        ->assertExitCode(0);
+
+    expect(trim($git('config', '--get', 'core.hooksPath')->output()))->toBe('');
 });
 
 it('splits comma-separated web urls into origins', function () {

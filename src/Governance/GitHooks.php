@@ -34,8 +34,32 @@ final class GitHooks
             return [$line, "edit by hand: git config core.hooksPath is {$current}; run .githooks/commit-msg from it"];
         }
 
+        if (self::hasHooks($root)) {
+            return [$line, 'edit by hand: .git/hooks has hooks; add .githooks/commit-msg to your hook manager'];
+        }
+
         $set = Process::path($root)->run(['git', 'config', 'core.hooksPath', self::PATH]);
 
         return [$line, $set->successful() ? 'set git config core.hooksPath .githooks' : 'git failed: '.trim($set->errorOutput())];
+    }
+
+    /** Setting core.hooksPath would silently turn off any hook git runs today. */
+    private static function hasHooks(string $root): bool
+    {
+        $hooks = trim(Process::path($root)->run(['git', 'rev-parse', '--git-path', 'hooks'])->output());
+
+        if ($hooks === '') {
+            return false;
+        }
+
+        $directory = str_starts_with($hooks, '/') ? $hooks : $root.'/'.$hooks;
+
+        foreach (glob($directory.'/*') ?: [] as $hook) {
+            if (is_file($hook) && ! str_ends_with($hook, '.sample')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
