@@ -22,7 +22,7 @@ it('normalizes installed versions', function (?string $installed, string $expect
 it('keeps development files out of the Composer package', function () {
     $attributes = file_get_contents(__DIR__.'/../../.gitattributes');
 
-    foreach (['/docs', '/kit/rules', '/kit/skills', '/kit/tools', '/tests', '/bin', '/rules.md', '/phpunit.xml', '/.superpowers', '/blueprint.manifest.json'] as $path) {
+    foreach (['/docs', '/tests', '/bin', '/rules.md', '/phpunit.xml', '/.superpowers', '/blueprint.manifest.json'] as $path) {
         expect($attributes)->toMatch('#^'.preg_quote($path, '#').'\s+export-ignore$#m');
     }
 });
