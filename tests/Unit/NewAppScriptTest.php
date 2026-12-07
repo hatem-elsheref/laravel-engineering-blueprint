@@ -30,3 +30,18 @@ it('runs the installed checks in every e2e profile', function () {
         ->and($source)->toContain('GOVERNANCE=(--agents=claude,cursor --no-git-hooks -n)')
         ->and($source)->toContain('profile_governance()');
 });
+
+it('checks what the governance e2e profile rejects by its message', function () {
+    $source = file_get_contents(__DIR__.'/../../bin/e2e');
+
+    expect($source)->toContain("expect_output \"\$app\" 'Too large: split this into smaller PRs.' php artisan engineering:pr-size --base=main")
+        ->toContain("expect_output \"\$app\" 'Subject must look like' git commit -q -m \"Added stuff\"")
+        ->toContain('.github/workflows/ci.yml')
+        ->toContain('leb-e2e-last.log');
+});
+
+it('generates a schema crud in a module profile', function () {
+    expect(file_get_contents(__DIR__.'/../../bin/e2e'))
+        ->toContain('type: enum')->toContain('type: text')->toContain('unique: true')->toContain('model: Product')
+        ->toContain('make:crud Shop Review --api --open-policy --schema=review.yaml');
+});

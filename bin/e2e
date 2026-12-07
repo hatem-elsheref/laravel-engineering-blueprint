@@ -91,6 +91,31 @@ profile_modular() {
   run "$app" php artisan make:nested-crud Billing Invoice InvoiceLine --open-policy --api-envelope --fields=sku:string,quantity:int || return 1
   run "$app" php artisan make:dto Shop ProductSummary --fields=name:string || return 1
   run "$app" php artisan make:action Shop PublishProduct --transaction || return 1
+  # A schema CRUD with an enum, a text column, a unique column and a relation to an existing model.
+  cat >"$app/review.yaml" <<'YAML'
+fields:
+  - name: title
+    type: string
+    unique: true
+  - name: body
+    type: text
+    nullable: true
+  - name: rating
+    type: enum
+    enum: ReviewRating
+    cases: [good, bad]
+  - name: productId
+    type: foreignId
+    references: products
+    model: Product
+    onDelete: cascade
+filters:
+  - column: rating
+    type: equals
+YAML
+  expect_output "$app" '--schema needs symfony/yaml' php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
+  run "$app" composer require symfony/yaml -W --no-interaction -q || return 1
+  run "$app" php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan permissions:sync || return 1
   run "$app" composer check || return 1
@@ -156,12 +181,26 @@ rejects() {
   cat "$out" >>"$LOG"
   rm -f "$app/$file"
   # Pest's agent output writes test names with underscores for spaces.
-  if [[ "$status" == 0 ]] || ! tr '_' ' ' <"$out" | grep -qF "$rule"; then
+  if [[ "$status" == 0 ]] || ! tr '_' ' ' <"$out" | grep -qF -- "$rule"; then
     log "  ✗ composer check should reject $file with \"$rule\" (exit $status)"
     tail -n 30 "$out" | sed 's/^/      /'
     return 1
   fi
   log "  ✓ composer check rejects $file: $rule"
+}
+
+# Runs a command that must fail, with the given message in its output.
+expect_output() {
+  local app="$1" message="$2" out="$WORK/expected.log"; shift 2
+  (cd "$app" && "$@") >"$out" 2>&1
+  local status=$?
+  cat "$out" >>"$LOG"
+  if [[ "$status" == 0 ]] || ! grep -qF -- "$message" "$out"; then
+    log "  ✗ $* should fail with \"$message\" (exit $status)"
+    tail -n 30 "$out" | sed 's/^/      /'
+    return 1
+  fi
+  log "  ✓ $* fails: $message"
 }
 
 workflows() { (cd "$1" && find .github -type f ! -name blueprint.yml ! -name pull_request_template.md -exec shasum {} + 2>/dev/null | sort); }
@@ -172,14 +211,17 @@ profile_governance() {
   run "$app" git init -q -b main || return 1
   run "$app" git config user.email e2e@example.test || return 1
   run "$app" git config user.name e2e || return 1
+  # The app's own CI file, which the install must leave alone.
+  mkdir -p "$app/.github/workflows"
+  printf 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: composer test\n' >"$app/.github/workflows/ci.yml"
   run "$app" git add -A || return 1
   run "$app" git commit -q -m "chore: start" || return 1
   before="$(workflows "$app")"
   run "$app" php artisan engineering:install --profile=basic --agents=claude,cursor --git-hooks -n || return 1
-  if [[ "$(workflows "$app")" != "$before" ]]; then
+  if [[ -z "$before" || "$(workflows "$app")" != "$before" ]]; then
     log "  ✗ the app's own workflows changed"; return 1
   fi
-  log "  ✓ the app's own workflows are unchanged${before:+ ($(wc -l <<<"$before" | tr -d ' ') files)}"
+  log "  ✓ the app's own workflows are unchanged ($(wc -l <<<"$before" | tr -d ' ') files)"
   run "$app" composer check || return 1
   run "$app" git add -A || return 1
   run "$app" git commit -q -m "chore: install the blueprint governance" || return 1
@@ -252,17 +294,11 @@ PHP
   seq 1 400 | sed 's/^/line /' >"$app/large.txt"
   run "$app" git add large.txt || return 1
   run "$app" git commit -q -m "feat: add a large file" || return 1
-  if (cd "$app" && php artisan engineering:pr-size --base=main) >>"$LOG" 2>&1; then
-    log "  ✗ engineering:pr-size should fail a 400-line change"; return 1
-  fi
-  log "  ✓ engineering:pr-size fails a 400-line change"
+  expect_output "$app" 'Too large: split this into smaller PRs.' php artisan engineering:pr-size --base=main || return 1
 
   echo change >>"$app/large.txt"
   run "$app" git add large.txt || return 1
-  if (cd "$app" && git commit -q -m "Added stuff") >>"$LOG" 2>&1; then
-    log "  ✗ the commit-msg hook should reject \"Added stuff\""; return 1
-  fi
-  log "  ✓ the commit-msg hook rejects \"Added stuff\""
+  expect_output "$app" 'Subject must look like' git commit -q -m "Added stuff" || return 1
 }
 
 IFS=',' read -r -a SELECTED <<<"$PROFILES"
@@ -281,7 +317,9 @@ done
 
 log "── results"
 for line in "${RESULTS[@]}"; do log "  $line"; done
-log "log: $LOG"
+LAST="${TMPDIR:-/tmp}/leb-e2e-last.log"
+cp "$LOG" "$LAST"
+log "log: $LAST"
 
 if [[ "$KEEP" == 1 ]]; then
   log "apps kept in $WORK"

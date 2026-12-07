@@ -11,8 +11,8 @@ it('points to engineering:install and changes nothing', function (string ...$opt
     $process->run();
 
     expect($process->getExitCode())->toBe(1)
-        ->and($process->getOutput().$process->getErrorOutput())
-        ->toContain('bin/leb-install is replaced by: php artisan engineering:install (see docs/GOVERNANCE.md)')
+        ->and($process->getOutput())->toBe('')
+        ->and($process->getErrorOutput())->toBe("bin/leb-install is replaced by: php artisan engineering:install (see docs/GOVERNANCE.md)\n")
         ->and(scandir($target))->toBe(['.', '..', 'artisan']);
 
     unlink($target.'/artisan');
