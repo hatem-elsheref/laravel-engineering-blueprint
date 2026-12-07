@@ -44,6 +44,8 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 | `saas` | `modular` + features and settings in the app database |
 | `tenant-saas` | `saas` + stancl/tenancy (`composer require stancl/tenancy:^3.10`), one database per tenant, features and settings in each tenant database |
 
+Every profile also installs AI code governance: `AGENTS.md` and a guide in `.ai/`, adapters and hooks for the chosen agents (`--agents=claude,cursor,codex,gemini,copilot`, default `claude,cursor`), arch tests, Larastan, Pint, a CI workflow, Composer scripts `check`, `check:dirty` and `pr-size`, and strict models. `--frontend=blade|api` picks the views or API guide; `--web-url=` (repeatable, API only) sets CORS; `--git-hooks`/`--no-git-hooks` controls the commit-msg hook. It needs `composer require --dev larastan/larastan:^3 pestphp/pest:^4` first. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
+
 `engineering:install` is safe to re-run. Moving to a profile with fewer capabilities asks for confirmation (non-interactive runs need `--allow-downgrade`, and `--force` also allows it); it warns about modules the change breaks. `--force` overwrites `config/blueprint.php` (the old file is backed up to `config/blueprint.php.bak`; an existing backup is kept and the new one gets a timestamp suffix).
 
 ## Commands
@@ -55,7 +57,7 @@ Options: `--profile=basic|modular|saas|tenant-saas`, `--locales=en,ar` (first = 
 | `engineering:check` `[--dirty]` | Run `composer check`; with `--dirty`, Pint, Larastan and `pest --dirty` on the changed PHP files only, within 120 s in total (the full check has no timeout). Exits with the first failing step's code ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
 | `engineering:hook {stop\|format\|commit-msg} [file] [--agent=claude\|cursor]` | Agent and git hooks: `stop` blocks an agent (exit 2, or a Cursor `followup_message`) while `engineering:check --dirty` fails, letting the 4th stop in a row through; `format` runs Pint on an edited PHP file; `commit-msg` checks the message format ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
 | `engineering:pr-size` `[--base=origin/main] [--lines=] [--files=]` | Fail (exit 1) when the change against the base is over 300 lines or 10 files, tests, lockfiles, `lang/*.json` and migrations excluded; exit 2 for an unknown base ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
-| `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions] [--secure]` | Set or change the project profile; `--permissions` sets up roles and permissions (needs spatie/laravel-permission); `--secure` turns on route auth for generated CRUD ([AUTHENTICATION.md](docs/AUTHENTICATION.md)) |
+| `engineering:install [--profile=] [--allow-downgrade] [--force] [--permissions] [--secure] [--agents=] [--frontend=blade\|api] [--web-url=]... [--git-hooks\|--no-git-hooks]` | Set or change the project profile and install AI code governance ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)); `--permissions` sets up roles and permissions (needs spatie/laravel-permission); `--secure` turns on route auth for generated CRUD ([AUTHENTICATION.md](docs/AUTHENTICATION.md)); `--force` also backs up and replaces governance files you edited |
 | `make:module {name} [--api] [--web] [--central]` | Module with `Provider.php` and optional `routes/api.php`, `routes/web.php`; `--central` = platform module (tenant-saas) |
 | `make:dto {module} {name} [--fields=]` | Typed, immutable Data class |
 | `make:action {module} {name} [--data=] [--transaction]` | Action (one business operation) |

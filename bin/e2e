@@ -50,7 +50,7 @@ new_app() {
   run "$app" composer require "best/laravel-engineering-blueprint:*" -W --no-interaction -q || return 1
   run "$app" composer require "spatie/laravel-permission:^8.0" -W --no-interaction -q || return 1
   run "$app" composer remove phpunit/phpunit --dev --no-interaction -q || return 1
-  run "$app" composer require pestphp/pest --dev -W --no-interaction -q || return 1
+  run "$app" composer require pestphp/pest "larastan/larastan:^3" --dev -W --no-interaction -q || return 1
   (cd "$app" && ./vendor/bin/pest --init --no-interaction </dev/null >/dev/null 2>&1) || true
   if [[ "$tenancy" == 1 ]]; then
     run "$app" composer require "stancl/tenancy:^3.10" -W --no-interaction -q || return 1

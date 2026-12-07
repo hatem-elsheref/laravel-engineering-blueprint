@@ -32,7 +32,13 @@ Nothing was changed.
 | Web origins (API only) | `--web-url=` (repeatable) | none | `config/cors.php` limited to those origins; credentials only when they share the API's root domain |
 | Git hooks | `--git-hooks` / `--no-git-hooks` | yes | Writes `.githooks/commit-msg` and runs `git config core.hooksPath .githooks` (asked first: it changes local git config) |
 
-`-n` uses the recorded answers or the defaults.
+Each question has a flag; questions without a flag are asked in the order above after the profile, git hooks first. The answers are recorded in `.ai/answers.json`, and `-n` uses the recorded answers or the defaults. Unknown agents or frontends, a web URL that is not an absolute `https://` URL (`http://` only for `localhost` and `*.test`) and `--web-url` without `--frontend=api` are refused with the reason and `Nothing was changed.`, before anything is written.
+
+With `--web-url`, the origins go to `CORS_ALLOWED_ORIGINS` in `.env` and `.env.example` (a value already there is never replaced: `edit by hand: .env CORS_ALLOWED_ORIGINS (have …, answered …)`), and `config/cors.php` reads them. Credentials are on only when every web host shares at least its last two labels with the `app.url` host (or both are `localhost`). An existing `config/cors.php` the installer did not write gets an `edit by hand: config/cors.php (…)` line.
+
+Git hooks: `.githooks/commit-msg` is written with mode 755. `git config core.hooksPath .githooks` runs only when the app root holds `.git`; otherwise the installer prints `Not a git repository: run git config core.hooksPath .githooks after git init.` A `core.hooksPath` already set (Husky, for example) is kept, with an `edit by hand:` line.
+
+The installer prints a line for each file it creates, updates, keeps or cannot touch, and nothing for files that are already up to date. The summary ends with `✓ Governance (agents: <agents>)`.
 
 ## 2. Installed files
 
@@ -40,6 +46,7 @@ Nothing was changed.
 AGENTS.md                          ≤150 lines: the hard rules and the list of topic files
 .ai/
   manifest.json                    sha256 of every file the installer owns
+  answers.json                     the install answers, the defaults of the next run
   .stop-blocks                     Stop-hook counter (added to .gitignore)
   guide/                           topic files, each ≤120 lines
     structure.md  naming.md  routes-and-controllers.md  validation-and-authorization.md
@@ -59,15 +66,16 @@ Adapters, only for the chosen agents:
   copilot   .github/copilot-instructions.md
   codex     none (reads AGENTS.md)
 Checks:
-  tests/Arch/StandardTest.php      Pest arch rules (section 4)
+  tests/Arch/StandardTest.php      Pest arch rules (section 4); phpunit.xml gets an Arch testsuite for tests/Arch
   phpstan.neon                     Larastan level 6, paths [app]; module-boundary rules when the profile has modules
   pint.json                        {"preset": "laravel"}
   composer.json scripts            check, check:dirty, pr-size
-  .github/workflows/blueprint.yml  composer check and engineering:pr-size against the PR base
+  .github/workflows/blueprint.yml  composer check and engineering:pr-size against the PR base; PHP is the lowest
+                                   minor composer.json's require.php allows, at least 8.3
   .github/pull_request_template.md What / Why / How to test
   .githooks/commit-msg             when git hooks are chosen
 config/blueprint.php               'strict' => true
-config/cors.php                    --frontend=api with --web-url
+config/cors.php                    --frontend=api with --web-url (origins from CORS_ALLOWED_ORIGINS)
 ```
 
 Each skill is at most 100 lines. Every adapter only points to `AGENTS.md` and `.ai/`, so nothing is duplicated.
@@ -83,12 +91,16 @@ Owned files are the ones the installer wrote:
 
 Foreign files (Laravel Boost's, or the developer's own) are never replaced:
 
-- Markdown (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `copilot-instructions.md`) gets a block between `<!-- blueprint:start -->` and `<!-- blueprint:end -->`. A re-run replaces only that block.
+- Markdown (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `copilot-instructions.md`) gets a block between `<!-- blueprint:start -->` and `<!-- blueprint:end -->`. A re-run replaces only that block. A file with only one marker, or the end before the start, is left alone with `edit by hand: <path> (blueprint markers are incomplete)`.
 - JSON hooks (`.claude/settings.json`, `.cursor/hooks.json`) are merged at key level. Existing hooks stay, and a re-run adds no duplicates.
 - `composer.json` scripts are added only when missing. Otherwise the installer prints `edit by hand: composer.json scripts.<name>`.
 - CI goes to its own `.github/workflows/blueprint.yml`. The app's `ci.yml` is never touched.
+- `phpunit.xml` gets the `Arch` testsuite added inside `<testsuites>`, in the file's own indentation, once. Without `phpunit.xml` or a single `<testsuites>` block, the installer prints `edit by hand: phpunit.xml (add the tests/Arch testsuite)`.
+- `.gitignore` gets `.ai/.stop-blocks` once.
+- An app with `phpstan.neon.dist` and no `phpstan.neon` gets `edit by hand: phpstan.neon.dist (…)` instead of a `phpstan.neon` that would override it.
+- Any other owned path that already holds a different file is left alone with `exists (not ours): <path>`.
 
-Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.cursor/skills/leb-*`) are detected. The installer prints `Old kit found: delete <paths>.` and deletes nothing.
+Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.cursor/skills/leb-*` and `.cursor/skills/laravel-engineering`) are detected. The installer prints `Old kit found: delete <paths>.` and deletes nothing.
 
 ## 4. Checks
 
@@ -165,6 +177,8 @@ Claude Code (`.claude/settings.json`):
 Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking, and with `{}` when the stop is allowed, including the 4th failing stop in a row (Cursor has no known user-visible field, and `followup_message` would restart the agent). It always exits 0. Its `stop` entry also has `"timeout": 150`. The format hook reads `file_path` with `--agent=cursor`, and `tool_input.file_path` for Claude. Pint gets the real path only when it is a `*.php` file inside the project and outside `vendor/`, `node_modules/` and `storage/`; symlinks out of the project are refused.
 
 Codex, Gemini and Copilot have no hooks. The guide tells them to run `composer check` and `composer pr-size` before they report done.
+
+The guide's finish rule, in `AGENTS.md` and `build-feature`: `If checks still fail when you stop, report them to the user with their output.`
 
 ## 7. PR size
 

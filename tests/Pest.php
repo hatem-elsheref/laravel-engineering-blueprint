@@ -8,12 +8,43 @@ use Best\Blueprint\Tests\SpatieTenancyTestCase;
 use Best\Blueprint\Tests\SpatieTestCase;
 use Best\Blueprint\Tests\TenancyTestCase;
 use Best\Blueprint\Tests\TestCase;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
 
-pest()->extend(TestCase::class)->in('Feature', 'Unit');
-pest()->extend(TenancyTestCase::class)->in('Tenancy');
-pest()->extend(SpatieTestCase::class)->in('Permissions');
-pest()->extend(SpatieTenancyTestCase::class)->in('PermissionsTenancy');
+pest()->extend(TestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('Feature', 'Unit');
+pest()->extend(TenancyTestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('Tenancy');
+pest()->extend(SpatieTestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('Permissions');
+pest()->extend(SpatieTenancyTestCase::class)->afterEach(fn () => removeGovernanceFiles())->in('PermissionsTenancy');
+
+/*
+ * engineering:install writes governance into the testbench app on every run. The files the skeleton ships
+ * are read once, before any test, and put back after each test; everything governance adds is deleted.
+ */
+const TESTBENCH_APP = __DIR__.'/../vendor/orchestra/testbench-core/laravel';
+
+$GLOBALS['testbenchOriginals'] ??= array_map(
+    fn (string $path): string => (string) file_get_contents(TESTBENCH_APP.'/'.$path),
+    array_combine($shipped = ['composer.json', '.gitignore', '.env.example', 'config/cors.php'], $shipped),
+);
+
+function removeGovernanceFiles(): void
+{
+    $files = new Filesystem;
+
+    foreach (['.ai', '.claude', '.cursor', '.git', '.github', '.githooks', 'tests/Arch', 'laravel-engineering-blueprint'] as $directory) {
+        $files->deleteDirectory(TESTBENCH_APP.'/'.$directory);
+    }
+
+    $files->delete(array_map(fn (string $path): string => TESTBENCH_APP.'/'.$path, [
+        'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'phpstan.neon', 'pint.json', 'phpunit.xml', '.env',
+    ]));
+
+    foreach ($GLOBALS['testbenchOriginals'] as $path => $contents) {
+        if (@file_get_contents(TESTBENCH_APP.'/'.$path) !== $contents) {
+            file_put_contents(TESTBENCH_APP.'/'.$path, $contents);
+        }
+    }
+}
 
 /** Feature/setting tables from the package's own migration stubs, on the current default connection. */
 function createFlagTables(): void

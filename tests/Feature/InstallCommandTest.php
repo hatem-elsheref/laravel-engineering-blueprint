@@ -74,6 +74,10 @@ it('asks interactively', function () {
     $this->artisan('engineering:install')
         ->expectsOutputToContain('tenant-saas: Tenant SaaS (SaaS, plus multi-tenancy with a database per tenant)')
         ->expectsQuestion('Which project profile?', 'tenant-saas')
+        ->expectsConfirmation('Install git hooks? This sets core.hooksPath in the local git config.', 'yes')
+        ->expectsQuestion('Which agents does the team use? (claude, cursor, codex, gemini, copilot)', 'claude,cursor')
+        ->expectsQuestion('Blade pages, or an API for a separate frontend or mobile app?', 'blade')
+        ->expectsOutputToContain('✓ Governance (agents: claude, cursor)')
         ->assertExitCode(0);
 
     expect(installedConfig())->toContain("'profile' => 'tenant-saas',");
@@ -201,6 +205,10 @@ it('confirms downgrade interactively', function (string $answer, int $exit, stri
 
     $this->artisan('engineering:install', ['--profile' => 'modular'])
         ->expectsConfirmation('This removes Features, Settings, Tenancy from the project. Continue?', $answer)
+        ->when($answer === 'yes', fn (PendingCommand $command) => $command
+            ->expectsConfirmation('Install git hooks? This sets core.hooksPath in the local git config.', 'yes')
+            ->expectsQuestion('Which agents does the team use? (claude, cursor, codex, gemini, copilot)', 'claude,cursor')
+            ->expectsQuestion('Blade pages, or an API for a separate frontend or mobile app?', 'blade'))
         ->assertExitCode($exit);
 
     expect(installedConfig())->toContain("'profile' => '{$expected}',");

@@ -75,4 +75,4 @@ until an agent freed them.
 ## 7. Report
 
 - Say what changed, how you tested it, and which PRs come next.
-- If a check still fails and you cannot fix it, say so and include its output.
+- If checks still fail when you stop, report them to the user with their output.

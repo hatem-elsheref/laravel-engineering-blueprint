@@ -96,5 +96,5 @@ Run these and fix every failure:
 {{ checks }}
 
 - Never weaken a check to make it pass: not an arch test, `phpstan.neon`, `pint.json` or the PR size limits.
-- If a check still fails and you cannot fix it, stop and report the failure with its output.
+- If checks still fail when you stop, report them to the user with their output.
 - Say what you changed and how you tested it, in a few plain sentences.

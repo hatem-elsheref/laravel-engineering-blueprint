@@ -156,3 +156,12 @@ it('always applies the cursor rule', function () {
         ->toStartWith("---\n")
         ->toContain("\nalwaysApply: true\n");
 });
+
+it('keeps the finish rule in step with GOVERNANCE.md', function () {
+    $governance = file_get_contents(dirname(__DIR__, 3).'/docs/GOVERNANCE.md');
+
+    expect(preg_match('/^The guide\'s finish rule.*: `([^`]+)`$/m', $governance, $rule))->toBe(1)
+        ->and($rule[1])->toContain('report them to the user')
+        ->and(file_get_contents(guidePath('AGENTS.md')))->toContain("- {$rule[1]}\n")
+        ->and(file_get_contents(guidePath('skills/build-feature/SKILL.md')))->toContain("- {$rule[1]}\n");
+});
