@@ -11,7 +11,7 @@ Follow the steps in order. Do not skip one because the change looks small.
 
 - Write the goal in one or two sentences: who does what, and what the app does in return.
 - List the files you expect to touch. Read the `.ai/guide/` topic file for each area.
-- A PR changes at most 300 lines in at most 10 files. Not counted: `tests/**`, `*.lock`, `lang/*.json`, `database/migrations/**`.
+- A PR changes at most 300 lines in at most 10 files. Not counted: `tests/**`, `*.lock`, `package-lock.json`, `pnpm-lock.yaml`, `lang/*.json`, `database/migrations/**`, `public/build/**`.
 - When the work is larger, split it into a chain of PRs, each green on its own. A common split:
   1. migration, model, factory and policy;
   2. the Action or Query, with its tests;

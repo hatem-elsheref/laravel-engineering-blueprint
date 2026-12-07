@@ -238,3 +238,50 @@ it('counts a large untracked file by streaming', function (): void {
 
     expect((new PrSize($this->repo, []))->measure('main')['lines'])->toBe(5001);
 });
+
+it('does not count JS lock files or built assets', function (): void {
+    put($this->repo, 'package-lock.json', numberedLines(500));
+    put($this->repo, 'pnpm-lock.yaml', numberedLines(500));
+    put($this->repo, 'yarn.lock', numberedLines(500));
+    put($this->repo, 'public/build/assets/app.js', numberedLines(500));
+    put($this->repo, 'public/build/manifest.json', numberedLines(5));
+    put($this->repo, 'app/One.php', numberedLines(5));
+
+    $this->artisan('engineering:pr-size', ['--base' => 'main'])
+        ->expectsOutput('PR size: 5 lines, 1 files (limit 300 / 10).')
+        ->assertExitCode(0);
+});
+
+it('compares with origin/main by default', function (): void {
+    put($this->repo, 'app/One.php', numberedLines(20));
+    git($this->repo, 'add', '-A');
+    git($this->repo, 'commit', '-q', '-m', 'feat: one');
+    git($this->repo, 'update-ref', 'refs/remotes/origin/main', 'topic');
+
+    $this->artisan('engineering:pr-size')
+        ->expectsOutput('PR size: 0 lines, 0 files (limit 300 / 10).')
+        ->assertExitCode(0);
+});
+
+it('falls back to the remote default branch, then main, then master', function (): void {
+    put($this->repo, 'app/One.php', numberedLines(20));
+    git($this->repo, 'add', '-A');
+    git($this->repo, 'commit', '-q', '-m', 'feat: one');
+
+    $this->artisan('engineering:pr-size')->expectsOutput('PR size: 20 lines, 1 files (limit 300 / 10).')->assertExitCode(0);
+
+    git($this->repo, 'branch', '-m', 'main', 'master');
+    $this->artisan('engineering:pr-size')->expectsOutput('PR size: 20 lines, 1 files (limit 300 / 10).')->assertExitCode(0);
+
+    git($this->repo, 'update-ref', 'refs/remotes/origin/develop', 'topic');
+    git($this->repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop');
+    $this->artisan('engineering:pr-size')->expectsOutput('PR size: 0 lines, 0 files (limit 300 / 10).')->assertExitCode(0);
+});
+
+it('refuses when no default base exists', function (): void {
+    git($this->repo, 'branch', '-m', 'main', 'trunk');
+
+    $this->artisan('engineering:pr-size')
+        ->expectsOutput('No base found: tried origin/main, origin/HEAD, main and master. Fetch one or pass --base.')
+        ->assertExitCode(2);
+});

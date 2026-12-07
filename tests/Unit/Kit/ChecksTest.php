@@ -1,11 +1,18 @@
 <?php
 
+use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 function checkFile(string $name): string
 {
     return (string) file_get_contents(dirname(__DIR__, 3).'/kit/checks/'.$name);
+}
+
+/** @return array<string, mixed> */
+function workflowStep(array $workflow, string $id): array
+{
+    return collect($workflow['jobs']['check']['steps'])->firstWhere('id', $id) ?? [];
 }
 
 /** @return list<string> */
@@ -29,12 +36,68 @@ it('runs the checks and the PR size on every pull request', function () {
             'cp .env.example .env',
             'composer install --no-interaction --prefer-dist --no-progress',
             'php artisan key:generate',
+            "if [ -f package-lock.json ]; then npm ci; else npm install; fi\nnpm run build\n",
             'composer check',
             'php artisan engineering:pr-size --base="origin/$BASE_REF"',
+            workflowStep($workflow, 'commit-messages')['run'],
         ]);
 
-    $prSize = end($steps);
-    expect($prSize['env'])->toBe(['BASE_REF' => '${{ github.base_ref }}']);
+    expect(workflowStep($workflow, 'pr-size')['env'])->toBe(['BASE_REF' => '${{ github.base_ref }}']);
+});
+
+it('checks the message of every commit in the PR', function () {
+    $step = workflowStep(Yaml::parse(checkFile('blueprint.yml')), 'commit-messages');
+
+    expect($step['env'])->toBe(['BASE_REF' => '${{ github.base_ref }}', 'HEAD_SHA' => '${{ github.event.pull_request.head.sha }}'])
+        ->and($step['run'])->toContain('git rev-list "origin/$BASE_REF..$HEAD_SHA"')
+        ->toContain('git log -1 --format=%B "$sha" > "$RUNNER_TEMP/commit-msg"')
+        ->toContain('php artisan engineering:hook commit-msg "$RUNNER_TEMP/commit-msg"')
+        ->toContain('Commit $sha has a bad message.')
+        ->not->toContain('${{');
+});
+
+it('checks the commit loop in a shell', function () {
+    $repo = sys_get_temp_dir().'/leb-ci-commits-'.bin2hex(random_bytes(4));
+    mkdir($repo);
+    $git = fn (string ...$arguments) => (new Process(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...$arguments], $repo))->mustRun()->getOutput();
+    $git('init', '-q', '-b', 'main');
+    $git('commit', '-q', '--allow-empty', '-m', 'chore: start');
+    $git('update-ref', 'refs/remotes/origin/main', 'main');
+    $git('commit', '-q', '--allow-empty', '-m', 'feat: add trips');
+    $git('commit', '-q', '--allow-empty', '-m', 'Added stuff');
+    $bad = trim($git('rev-parse', 'HEAD'));
+    file_put_contents($repo.'/php', "#!/bin/sh\ngrep -q '^Added' \"\$4\" && exit 1\nexit 0\n");
+    chmod($repo.'/php', 0755);
+    mkdir($repo.'/tmp');
+
+    $run = fn (string $head) => tap(new Process(['bash', '-e', '-o', 'pipefail', '-c', workflowStep(Yaml::parse(checkFile('blueprint.yml')), 'commit-messages')['run']], $repo, [
+        'PATH' => $repo.':'.getenv('PATH'), 'BASE_REF' => 'main', 'HEAD_SHA' => $head, 'RUNNER_TEMP' => $repo.'/tmp',
+    ]))->run();
+
+    $failing = $run($bad);
+    $passing = $run(trim($git('rev-parse', 'HEAD~1')));
+    (new Filesystem)->deleteDirectory($repo);
+
+    expect($failing->getExitCode())->toBe(1)
+        ->and($failing->getOutput())->toContain("Commit {$bad} has a bad message.")
+        ->and($passing->getExitCode())->toBe(0);
+});
+
+it('builds the front-end assets when the app has a package.json', function () {
+    $steps = Yaml::parse(checkFile('blueprint.yml'))['jobs']['check']['steps'];
+    $guarded = array_values(array_filter($steps, fn (array $step): bool => ($step['if'] ?? null) === "hashFiles('package.json') != ''"));
+
+    expect(array_map(fn (array $step): string => $step['uses'] ?? $step['run'], $guarded))->toBe([
+        'actions/setup-node@v4',
+        'actions/cache@v4',
+        "if [ -f package-lock.json ]; then npm ci; else npm install; fi\nnpm run build\n",
+    ])
+        ->and($guarded[0]['with'])->toBe(['node-version' => 22])
+        ->and($guarded[1]['with'])->toBe([
+            'path' => '~/.npm',
+            'key' => "npm-\${{ runner.os }}-\${{ hashFiles('package-lock.json', 'package.json') }}",
+            'restore-keys' => 'npm-${{ runner.os }}-',
+        ]);
 });
 
 it('sets up PHP 8.3 and caches Composer downloads', function () {

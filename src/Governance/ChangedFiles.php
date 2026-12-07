@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Best\Blueprint\Governance;
 
-use Illuminate\Support\Facades\Process;
-
 final class ChangedFiles
 {
     /** @return list<string> PHP files changed under $root, relative to it, deleted files left out */
     public static function php(string $root): array
     {
-        $prefix = trim(self::git($root, ['rev-parse', '--show-prefix']));
-        $entries = explode("\0", self::git($root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']));
+        $git = new Git($root);
+        $prefix = trim($git->run(['rev-parse', '--show-prefix']));
+        $entries = explode("\0", $git->run(['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']));
         $files = [];
 
         for ($index = 0; $index < count($entries); $index++) {
@@ -31,17 +30,5 @@ final class ChangedFiles
         }
 
         return $files;
-    }
-
-    /** @param list<string> $arguments */
-    private static function git(string $root, array $arguments): string
-    {
-        $process = Process::path($root)->run(['git', ...$arguments]);
-
-        if ($process->failed()) {
-            throw new GitFailed(trim(strtok(trim($process->errorOutput()), "\n") ?: 'exit '.$process->exitCode()));
-        }
-
-        return $process->output();
     }
 }

@@ -1,7 +1,7 @@
 # Git
 
 - One purpose per PR: a feature slice, a fix or a refactor, never two of them.
-- A PR changes at most 300 lines in at most 10 files. Not counted: `tests/**`, `*.lock`, `lang/*.json`, `database/migrations/**`.
+- A PR changes at most 300 lines in at most 10 files. Not counted: `tests/**`, `*.lock`, `package-lock.json`, `pnpm-lock.yaml`, `lang/*.json`, `database/migrations/**`, `public/build/**`.
 - Split larger work into a chain of PRs, each one green on its own: for example the migration and model, then the Action, then the endpoint.
 - Run `composer check` and `composer pr-size` before every commit.
 - The commit subject is `<type>(<scope>): <summary>`. The scope is optional.
@@ -23,4 +23,4 @@ new bookings while the card was declined.
 Updated BookingController.php to enhance the booking functionality.
 ```
 
-Checked by: `commit-msg` hook, `engineering:pr-size` in CI.
+Checked by: `commit-msg` hook and CI for every PR commit, `engineering:pr-size` in CI.

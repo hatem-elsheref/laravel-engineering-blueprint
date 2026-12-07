@@ -72,6 +72,6 @@ return [
     'pr_size' => [
         'lines' => 300,
         'files' => 10,
-        'exclude' => ['tests/**', '*.lock', 'lang/*.json', 'database/migrations/**'], // fnmatch patterns; * crosses /
+        'exclude' => ['tests/**', '*.lock', 'package-lock.json', 'pnpm-lock.yaml', 'lang/*.json', 'database/migrations/**', 'public/build/**'], // fnmatch patterns; * crosses /
     ],
 ];

@@ -40,9 +40,41 @@ jobs:
 
       - run: php artisan key:generate
 
+      # Feature tests render @vite layouts, which need the built manifest.
+      # A fresh Laravel app ships package.json without a lock file.
+      - uses: actions/setup-node@v4
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: 22
+
+      - uses: actions/cache@v4
+        if: hashFiles('package.json') != ''
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json', 'package.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - if: hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run build
+
       - run: composer check
 
       # The branch name goes through env, never straight into the shell.
-      - run: php artisan engineering:pr-size --base="origin/$BASE_REF"
+      - id: pr-size
+        run: php artisan engineering:pr-size --base="origin/$BASE_REF"
         env:
           BASE_REF: ${{ github.base_ref }}
+
+      # Clones without the local commit-msg hook, cloud agents included, can push any message.
+      - id: commit-messages
+        run: |
+          commits="$(git rev-list "origin/$BASE_REF..$HEAD_SHA")"
+          for sha in $commits; do
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/commit-msg"
+            php artisan engineering:hook commit-msg "$RUNNER_TEMP/commit-msg" || { echo "Commit $sha has a bad message."; exit 1; }
+          done
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

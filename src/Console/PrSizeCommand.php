@@ -8,11 +8,12 @@ use Best\Blueprint\Governance\GitFailed;
 use Best\Blueprint\Governance\PrSize;
 use Best\Blueprint\Governance\UnknownBase;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 class PrSizeCommand extends Command
 {
     protected $signature = 'engineering:pr-size
-        {--base=origin/main : Branch or ref the PR will merge into}
+        {--base= : Branch or ref the PR will merge into (default origin/main, else origin/HEAD, main or master)}
         {--lines= : Line limit (default blueprint.pr_size.lines)}
         {--files= : File limit (default blueprint.pr_size.files)}';
 
@@ -27,10 +28,17 @@ class PrSizeCommand extends Command
             return 2;
         }
 
-        $base = (string) $this->option('base');
+        $prSize = new PrSize(base_path(), (array) config('blueprint.pr_size.exclude', []));
+        $base = $this->option('base') ?? $prSize->defaultBase();
+
+        if ($base === null) {
+            $this->error('No base found: tried '.Str::of(implode(', ', PrSize::defaultBases()))->replaceLast(', ', ' and ').'. Fetch one or pass --base.');
+
+            return 2;
+        }
 
         try {
-            $size = (new PrSize(base_path(), (array) config('blueprint.pr_size.exclude', [])))->measure($base);
+            $size = $prSize->measure((string) $base);
         } catch (UnknownBase) {
             $this->error("Base {$base} not found. Fetch it or pass --base.");
 
