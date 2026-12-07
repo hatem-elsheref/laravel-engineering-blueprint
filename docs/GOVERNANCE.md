@@ -72,9 +72,10 @@ Checks:
   phpstan.neon                     Larastan level 6, paths [app]; module-boundary rules when the profile has modules
   pint.json                        {"preset": "laravel"}
   composer.json scripts            check, check:dirty, pr-size
-  .github/workflows/blueprint.yml  front-end build (with package.json), composer check, engineering:pr-size against
-                                   the PR base, and every PR commit message; PHP is the lowest minor
-                                   composer.json's require.php allows, at least 8.3
+  .github/workflows/blueprint.yml  secret scan of the PR's commits, composer audit, front-end build (with
+                                   package.json), composer check, engineering:pr-size against the PR base,
+                                   and every PR commit message; PHP is the lowest minor composer.json's
+                                   require.php allows, at least 8.3
   .github/pull_request_template.md What / Why / How to test
   .githooks/commit-msg             when git hooks are chosen
 config/blueprint.php               'strict' => true
@@ -99,7 +100,7 @@ Foreign files (Laravel Boost's, or the developer's own) are never replaced:
 - Markdown (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `copilot-instructions.md`) gets a block between `<!-- blueprint:start -->` and `<!-- blueprint:end -->`. A re-run replaces only that block. A file with only one marker, or the end before the start, is left alone with `edit by hand: <path> (blueprint markers are incomplete)`.
 - JSON hooks (`.claude/settings.json`, `.cursor/hooks.json`) are merged at key level. Existing hooks stay, and a re-run adds no duplicates.
 - `composer.json` scripts are added only when missing. Otherwise the installer prints `edit by hand: composer.json scripts.<name>`.
-- CI goes to its own `.github/workflows/blueprint.yml`. The app's `ci.yml` is never touched. When the app has a `package.json`, the workflow sets up Node 22 with a cached `~/.npm`, runs `npm ci` (or `npm install` without `package-lock.json`, as in a fresh Laravel app) and `npm run build` before `composer check`, so feature tests that render `@vite` layouts pass.
+- CI goes to its own `.github/workflows/blueprint.yml`. The app's `ci.yml` is never touched. When the app has a `package.json`, the workflow sets up Node 22 with a cached `~/.npm`, runs `npm ci` (or `npm install` without `package-lock.json`, as in a fresh Laravel app) and `npm run build` before `composer check`, so feature tests that render `@vite` layouts pass. Before that, it scans the PR's commits for secrets with gitleaks (a pinned release, checked against its published SHA-256, with findings redacted) and runs `composer audit`, which fails on a package with a known vulnerability and only reports abandoned ones. The checks after `composer check` (pr-size, commit messages) run even when an earlier step failed, so one push shows every problem.
 - `phpunit.xml` gets the `Arch` testsuite added inside `<testsuites>`, in the file's own indentation, once. Without `phpunit.xml` or a single `<testsuites>` block, the installer prints `edit by hand: phpunit.xml (add the tests/Arch testsuite)`.
 - `.gitignore` gets `.ai/.stop-blocks` once.
 - An app with `phpstan.neon.dist` and no `phpstan.neon` gets `edit by hand: phpstan.neon.dist (…)` instead of a `phpstan.neon` that would override it.

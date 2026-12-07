@@ -32,9 +32,11 @@ it('runs the checks and the PR size on every pull request', function () {
         ->and($steps[0])->toBe(['uses' => 'actions/checkout@v4', 'with' => ['fetch-depth' => 0]])
         ->and(array_column($steps, 'uses'))->toContain('shivammathur/setup-php@v2')
         ->and(workflowRuns($workflow))->toBe([
+            workflowStep($workflow, 'secrets')['run'],
             'echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"',
             'cp .env.example .env',
             'composer install --no-interaction --prefer-dist --no-progress',
+            'composer audit --no-interaction --abandoned=report',
             'php artisan key:generate',
             "if [ -f package-lock.json ]; then npm ci; else npm install; fi\nnpm run build\n",
             'composer check',
@@ -43,6 +45,31 @@ it('runs the checks and the PR size on every pull request', function () {
         ]);
 
     expect(workflowStep($workflow, 'pr-size')['env'])->toBe(['BASE_REF' => '${{ github.base_ref }}']);
+});
+
+it('scans the PR commits for secrets with a pinned, checksummed gitleaks', function () {
+    $workflow = Yaml::parse(checkFile('blueprint.yml'));
+    $step = workflowStep($workflow, 'secrets');
+
+    expect($workflow['jobs']['check']['steps'][1])->toBe($step)
+        ->and($step['env'])->toBe([
+            'GITLEAKS_VERSION' => '8.30.1',
+            'GITLEAKS_SHA256' => '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb',
+            'BASE_REF' => '${{ github.base_ref }}',
+            'HEAD_SHA' => '${{ github.event.pull_request.head.sha }}',
+        ])
+        ->and($step['run'])->toContain('sha256sum --check --strict')
+        ->and($step['run'])->toContain('git --redact --no-banner --log-opts="origin/$BASE_REF..$HEAD_SHA" .')
+        ->and($step['run'])->not->toContain('${{');
+});
+
+it('reports the PR size and commit messages even when an earlier check failed', function () {
+    $workflow = Yaml::parse(checkFile('blueprint.yml'));
+    $condition = "\${{ !cancelled() && steps.install.outcome == 'success' }}";
+
+    expect(workflowStep($workflow, 'install')['if'])->toBe('${{ !cancelled() }}')
+        ->and(workflowStep($workflow, 'pr-size')['if'])->toBe($condition)
+        ->and(workflowStep($workflow, 'commit-messages')['if'])->toBe($condition);
 });
 
 it('checks the message of every commit in the PR', function () {
