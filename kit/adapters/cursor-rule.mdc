@@ -1,7 +1,10 @@
 ---
 description: The code standard for this Laravel project
+globs:
 alwaysApply: true
 ---
+
+@AGENTS.md
 
 Follow `AGENTS.md` in the project root for every change. It holds the hard rules, the topic files in `.ai/guide/` to read before you touch an area, and the checks to run before you say done.
 

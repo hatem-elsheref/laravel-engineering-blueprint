@@ -11,7 +11,7 @@
 - Error messages and attribute names come from lang files.
 - Every model a user can reach has a Policy (`TripPolicy`), found by Laravel's naming convention.
 - Deny by default: a policy method returns `true` only when a rule grants access. A missing method denies.
-- A Form Request's `authorize()` asks the policy with `return Gate::inspect('update', $this->route('trip'));`. Returning the policy's `Response` keeps a `denyAsNotFound()` a 404; `$this->user()->can(...)` returns a bool, which always becomes a 403.
+- A Form Request's `authorize()` returns the policy's `Illuminate\Auth\Access\Response` (not `Illuminate\Http\Response`): `return Gate::inspect('update', $this->route('trip'));`. Returning the policy's `Response` keeps a `denyAsNotFound()` a 404; `$this->user()->can(...)` returns a bool, which always becomes a 403.
 - A record the user may not see is a 404, not a 403: `Response::denyAsNotFound()` in the policy (reached through `Gate::inspect()` or `Gate::authorize()`), or a Query scoped to the user.
 - Lists are scoped in the Query (`->whereBelongsTo($user)`). Never filter by owner in PHP after loading.
 - Role checks live in policies. No `$user->role === 'admin'` in controllers, Actions or views.

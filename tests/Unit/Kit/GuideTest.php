@@ -82,6 +82,20 @@ it('ships no guide file that is not listed', function () {
     expect($shipped)->toBe(collect(guideFiles())->sort()->values()->all());
 });
 
+it('cuts each topic file from its code standard section', function () {
+    $standard = file_get_contents(dirname(__DIR__, 3).'/docs/CODE-STANDARD.md');
+
+    preg_match_all('/^## [^\n]*\(`([^`]+\.md)`\)\n(.*?)(?=^---$|\z)/ms', $standard, $sections, PREG_SET_ORDER);
+
+    expect($sections)->toHaveCount(16);
+
+    foreach ($sections as [, $file, $body]) {
+        $topic = preg_replace('/\A# .*\n/', '', file_get_contents(guidePath("topics/{$file}")));
+
+        expect(trim($topic))->toBe(trim($body), "topics/{$file} differs from CODE-STANDARD.md");
+    }
+});
+
 it('lists every topic file in AGENTS.md', function () {
     $agents = file_get_contents(guidePath('AGENTS.md'));
 
@@ -109,7 +123,7 @@ it('renders no placeholder but topics and checks', function (string $file) {
     ...array_map(adapterPath(...), adapterFiles()),
 ]);
 
-it('has no generic names or emoji in the examples', function (string $file) {
+it('has no generic names in approved example code and no emoji anywhere', function (string $file) {
     $markdown = file_get_contents(guidePath($file));
     $approved = implode("\n", approvedExampleLines($markdown));
 

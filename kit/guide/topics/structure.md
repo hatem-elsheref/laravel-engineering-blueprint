@@ -51,11 +51,11 @@ final class CancelBooking
 final class ListTrips
 {
     /** @return CursorPaginator<int, Trip> */
-    public function handle(User $user): CursorPaginator
+    public function handle(User $user, string $sort): CursorPaginator
     {
         return $user->trips()
             ->with('driver:id,name')
-            ->latest('pickup_at')
+            ->orderBy($sort)
             ->latest('id')
             ->cursorPaginate(20);
     }

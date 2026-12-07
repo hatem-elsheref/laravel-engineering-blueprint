@@ -20,9 +20,10 @@
 ```php
 // ✅
 it('lists trips without lazy loading', function () {
-    Trip::factory()->count(3)->for(Driver::factory())->hasBookings(2)->create();
+    $user = User::factory()->create();
+    Trip::factory()->count(3)->for($user)->for(Driver::factory())->hasBookings(2)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($user)
         ->getJson(route('trips.index'))
         ->assertOk()
         ->assertJsonCount(3, 'data');

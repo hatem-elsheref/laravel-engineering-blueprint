@@ -23,7 +23,7 @@ Structure and naming (`structure.md`, `naming.md`):
 Routes and controllers (`routes-and-controllers.md`):
 
 - A controller method takes the request, calls one Action or Query and returns a Resource, view or redirect. A few lines.
-- Controllers never touch the database: no `DB`, no query builder, no `Model::query()` chains.
+- Controllers build no queries: no `DB`, no query builder, no `Model::query()` chains. `$trip->load([...])` in `show()` is fine.
 - Register only the routes the feature uses (`->only([...])`). Every route has a name, and URLs come from `route()`.
 - Use route model binding. Never take an `$id` and call `find()`.
 
@@ -38,7 +38,7 @@ Database (`database.md`):
 
 - No N+1: eager load every relation the response uses, and count with `withCount()`. No queries in loops.
 - Paginate every list. Never `get()` or `all()` on a table that grows.
-- Cover every `where`, `orderBy` and join column with an index (composite indexes count), and index every foreign key.
+- Cover every `where`, `orderBy` and join column with an index, and index every foreign key. See `database.md` for the exceptions.
 - Wrap writes to more than one row in `DB::transaction()`. Use `lockForUpdate()` when two requests can race for a row.
 - Money is integer minor units with a currency column. Times are stored in UTC.
 
@@ -75,7 +75,7 @@ Style (`style.md`):
 Git (`git.md`):
 
 - One purpose per PR. At most 300 changed lines in 10 files; tests, lock files, `lang/*.json` and migrations are not counted.
-- The commit subject is `<type>(<scope>): <summary>`, with type `feat`, `fix`, `refactor`, `test`, `docs`, `chore` or `perf`, at most 72 characters, imperative, no trailing period.
+- The commit subject is `<type>(<scope>): <summary>`. See `git.md` for the types, the limits and the body.
 - Write commit messages and PR descriptions like an engineer: plain, specific, short.
 
 ## Topic files

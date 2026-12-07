@@ -38,7 +38,54 @@ Where a check enforces a rule, the section ends with a `Checked by` line.
 - Side effects other parts care about are events (`TripCompleted`), so the Action does not know who listens.
 - One class per file. Delete code that nothing calls.
 
-Optional helpers: when the project uses the package generators (`make:action`, `make:crud` and the rest, see Modules), their output is a first draft. Remove what the feature does not use, then hold it to this standard.
+Optional helpers: when the project uses the package generators (`make:action`, `make:crud` and the rest), their output is a first draft. Remove what the feature does not use, then hold it to this standard.
+
+```php
+// ✅ app/Actions/CancelBooking.php
+final class CancelBooking
+{
+    public function handle(Booking $booking): Booking
+    {
+        $booking->update([
+            'status' => BookingStatus::Cancelled,
+            'cancelled_at' => now(),
+        ]);
+
+        BookingCancelled::dispatch($booking);
+
+        return $booking;
+    }
+}
+
+// ✅ app/Queries/ListTrips.php
+final class ListTrips
+{
+    /** @return CursorPaginator<int, Trip> */
+    public function handle(User $user, string $sort): CursorPaginator
+    {
+        return $user->trips()
+            ->with('driver:id,name')
+            ->orderBy($sort)
+            ->latest('id')
+            ->cursorPaginate(20);
+    }
+}
+
+// ❌
+class BookingService
+{
+    public function __construct(private BookingRepositoryInterface $repository) {}
+
+    public function cancel(Request $request, $id)
+    {
+        $booking = $this->repository->find($id);
+        $booking->status = 'cancelled';
+        $booking->save();
+
+        return response()->json(['message' => 'Booking cancelled']);
+    }
+}
+```
 
 ---
 
@@ -127,11 +174,32 @@ Checked by: arch test (controllers do not use `DB`, the Eloquent builder or the 
 - Error messages and attribute names come from lang files.
 - Every model a user can reach has a Policy (`TripPolicy`), found by Laravel's naming convention.
 - Deny by default: a policy method returns `true` only when a rule grants access. A missing method denies.
-- A Form Request's `authorize()` asks the policy with `return Gate::inspect('update', $this->route('trip'));`. Returning the policy's `Response` keeps a `denyAsNotFound()` a 404; `$this->user()->can(...)` returns a bool, which always becomes a 403.
+- A Form Request's `authorize()` returns the policy's `Illuminate\Auth\Access\Response` (not `Illuminate\Http\Response`): `return Gate::inspect('update', $this->route('trip'));`. Returning the policy's `Response` keeps a `denyAsNotFound()` a 404; `$this->user()->can(...)` returns a bool, which always becomes a 403.
 - A record the user may not see is a 404, not a 403: `Response::denyAsNotFound()` in the policy (reached through `Gate::inspect()` or `Gate::authorize()`), or a Query scoped to the user.
 - Lists are scoped in the Query (`->whereBelongsTo($user)`). Never filter by owner in PHP after loading.
 - Role checks live in policies. No `$user->role === 'admin'` in controllers, Actions or views.
 - `Gate::before` only grants a super-admin and returns `null` for everyone else.
+
+```php
+// ✅ app/Http/Requests/UpdateTripRequest.php
+final class UpdateTripRequest extends FormRequest
+{
+    public function authorize(): Response
+    {
+        return Gate::inspect('update', $this->route('trip'));
+    }
+
+    /** @return array<string, list<mixed>> */
+    public function rules(): array
+    {
+        return [
+            'pickup_at' => ['required', 'date', 'after:now'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'vehicle_id' => ['required', Rule::exists('vehicles', 'id')->where('driver_id', $this->user()->driver_id)],
+        ];
+    }
+}
+```
 
 ```php
 // ✅
@@ -414,9 +482,10 @@ Checked by: arch test (no `Model::unguard()`; Pest `security` preset).
 ```php
 // ✅
 it('lists trips without lazy loading', function () {
-    Trip::factory()->count(3)->for(Driver::factory())->hasBookings(2)->create();
+    $user = User::factory()->create();
+    Trip::factory()->count(3)->for($user)->for(Driver::factory())->hasBookings(2)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($user)
         ->getJson(route('trips.index'))
         ->assertOk()
         ->assertJsonCount(3, 'data');

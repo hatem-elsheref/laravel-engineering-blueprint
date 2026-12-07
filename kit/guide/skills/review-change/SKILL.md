@@ -19,7 +19,7 @@ Read the whole diff (`git diff` and the untracked files) as a strict reviewer wh
 - [ ] No `DB`, query builder or `Model::query()` chain in a controller.
 - [ ] Actions and Queries are `final`, work through `handle()`, never read the request and never return a response.
 - [ ] No repository, interface with one implementation, base class with one child, trait with one user, or forwarding wrapper.
-- [ ] Routes are registered with `->only([...])`, named, and bound to models.
+- [ ] Resource routes use `->only([...])`. Every route is named and uses model binding.
 
 ## Validation and authorization
 
@@ -39,6 +39,14 @@ Read the whole diff (`git diff` and the untracked files) as a strict reviewer wh
 - [ ] Slow or external work runs in a queued Job with `$tries`, `backoff()` and `$timeout`.
 - [ ] Every HTTP call to another service has a timeout and throws on failure.
 - [ ] Cached data is forgotten by the Action that changes it.
+
+## Security
+
+- [ ] No input in `whereRaw()`, `selectRaw()` or `orderByRaw()`, and no column name taken from input without `Rule::in([...])`.
+- [ ] Every model declares `$fillable`. No `$guarded = []`, no `Model::unguard()`.
+- [ ] No secret, token, password or card data in code, tests or logs.
+- [ ] Login, registration, password reset, OTP and write endpoints are rate limited.
+- [ ] Uploads have type and size rules and go to a private disk. Links that act without a session are signed.
 
 ## Responses
 
