@@ -40,3 +40,13 @@ it('saves sorted pretty json', function () {
     expect(array_keys(json_decode($saved, true)['files']))->toBe(['a/first.md', 'z/last.md'])
         ->and($saved)->toContain("\n    ");
 });
+
+it('treats scalar json as corrupt', function () {
+    mkdir($this->root.'/.ai');
+    file_put_contents($this->root.'/.ai/manifest.json', '42');
+
+    $manifest = new Manifest(new Filesystem, $this->root);
+
+    expect($manifest->owns('a.md'))->toBeFalse()
+        ->and($manifest->recovered())->toBe('.ai/manifest.json.bak');
+});

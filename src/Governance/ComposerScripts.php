@@ -12,20 +12,28 @@ final class ComposerScripts
      */
     public static function add(string $composerJson, array $scripts): array
     {
-        $composer = json_decode($composerJson, true);
+        $composer = JsonText::decode($composerJson);
+
+        if ($composer === null) {
+            return [$composerJson, ['edit by hand: composer.json is not valid JSON']];
+        }
+
+        if (isset($composer->scripts) && ! $composer->scripts instanceof \stdClass) {
+            return [$composerJson, ['edit by hand: composer.json scripts']];
+        }
+
+        $composer->scripts ??= new \stdClass;
         $lines = [];
 
         foreach ($scripts as $name => $value) {
-            if (! isset($composer['scripts'][$name])) {
-                $composer['scripts'][$name] = $value;
+            if (! isset($composer->scripts->{$name})) {
+                $composer->scripts->{$name} = $value;
                 $lines[] = "added scripts.{$name}";
-            } elseif ($composer['scripts'][$name] !== $value) {
+            } elseif ($composer->scripts->{$name} !== $value) {
                 $lines[] = "edit by hand: composer.json scripts.{$name}";
             }
         }
 
-        $json = json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        return [$json."\n", $lines];
+        return [JsonText::encode($composer, $composerJson), $lines];
     }
 }

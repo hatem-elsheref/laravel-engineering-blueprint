@@ -18,6 +18,11 @@ final class ProjectFiles
         $this->manifest = new Manifest($files, $root);
     }
 
+    public function recovered(): ?string
+    {
+        return $this->manifest->recovered();
+    }
+
     public function put(string $relative, string $contents): string
     {
         $absolute = $this->root.'/'.$relative;
@@ -42,8 +47,9 @@ final class ProjectFiles
             return "kept (edited): {$relative}";
         }
 
-        $backup = $this->files->exists($absolute.'.bak') ? $relative.'.bak.'.date('YmdHis') : $relative.'.bak';
-        $this->files->copy($absolute, $this->root.'/'.$backup);
+        $backupPath = Backup::path($this->files, $absolute);
+        $backup = substr($backupPath, strlen($this->root) + 1);
+        $this->files->copy($absolute, $backupPath);
 
         return $this->write($relative, $contents, "backed up {$relative} to {$backup}, updated {$relative}");
     }
@@ -54,7 +60,7 @@ final class ProjectFiles
 
         if (! $this->files->exists($absolute) || $this->files->get($absolute) !== $contents) {
             $this->files->ensureDirectoryExists(dirname($absolute));
-            $this->files->put($absolute, $contents);
+            $this->files->replace($absolute, $contents);
         }
 
         $this->manifest->record($relative, $contents);

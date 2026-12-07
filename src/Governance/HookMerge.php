@@ -7,48 +7,71 @@ namespace Best\Blueprint\Governance;
 final class HookMerge
 {
     /**
-     * @param  array<string, mixed>  $settings
      * @param  array<string, mixed>  $hooks
-     * @return array<string, mixed>
+     * @return array{0: string, 1: list<string>}
      */
-    public static function merge(array $settings, array $hooks): array
+    public static function merge(string $settingsJson, array $hooks): array
     {
+        $settings = JsonText::decode(trim($settingsJson) === '' ? '{}' : $settingsJson);
+
+        if ($settings === null) {
+            return [$settingsJson, ['edit by hand: hooks, the settings file is not valid JSON']];
+        }
+
+        if (isset($settings->hooks) && ! $settings->hooks instanceof \stdClass) {
+            return [$settingsJson, ['edit by hand: hooks']];
+        }
+
+        $settings->hooks ??= new \stdClass;
+        $lines = [];
+
         foreach ($hooks['hooks'] ?? [] as $event => $entries) {
-            $existing = $settings['hooks'][$event] ?? [];
+            $existing = $settings->hooks->{$event} ?? [];
+
+            if (! is_array($existing)) {
+                $lines[] = "edit by hand: hooks.{$event}";
+
+                continue;
+            }
 
             foreach ($entries as $entry) {
-                if (! self::present($existing, self::commands($entry))) {
+                $entry = json_decode(json_encode($entry));
+
+                if (! self::present($existing, $entry)) {
                     $existing[] = $entry;
                 }
             }
 
-            $settings['hooks'][$event] = $existing;
+            $settings->hooks->{$event} = $existing;
         }
 
-        return $settings;
+        return [JsonText::encode($settings, $settingsJson), $lines];
     }
 
-    /**
-     * @param  array<int, mixed>  $existing
-     * @param  list<string>  $commands
-     */
-    private static function present(array $existing, array $commands): bool
+    /** @param  array<int, mixed>  $existing */
+    private static function present(array $existing, mixed $entry): bool
     {
-        $known = array_merge(...array_map(self::commands(...), $existing));
+        $wanted = self::commands($entry);
 
-        return $commands !== [] && array_diff($commands, $known) === [];
+        if ($wanted === []) {
+            return in_array(json_encode($entry), array_map('json_encode', $existing), true);
+        }
+
+        $known = array_merge([], ...array_map(self::commands(...), $existing));
+
+        return array_diff($wanted, $known) === [];
     }
 
     /** @return list<string> */
     private static function commands(mixed $entry): array
     {
-        if (! is_array($entry)) {
+        if (! $entry instanceof \stdClass) {
             return [];
         }
 
-        $found = isset($entry['command']) && is_string($entry['command']) ? [$entry['command']] : [];
+        $found = isset($entry->command) && is_string($entry->command) ? [$entry->command] : [];
 
-        foreach ($entry['hooks'] ?? [] as $nested) {
+        foreach (is_array($entry->hooks ?? null) ? $entry->hooks : [] as $nested) {
             $found = [...$found, ...self::commands($nested)];
         }
 

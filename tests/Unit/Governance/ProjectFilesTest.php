@@ -69,3 +69,36 @@ it('shares the manifest between instances and never records the manifest itself'
 
     expect(array_keys($files))->toBe(['a.md', 'b.md']);
 });
+
+it('never overwrites a timestamped backup either', function () {
+    projectFiles($this->root)->put('a.md', 'one');
+    file_put_contents($this->root.'/a.md', 'mine');
+    file_put_contents($this->root.'/a.md.bak', 'old backup');
+    file_put_contents($this->root.'/a.md.bak.'.date('YmdHis'), 'taken');
+
+    $line = projectFiles($this->root, true)->put('a.md', 'two');
+    $taken = glob($this->root.'/a.md.bak.*');
+
+    expect($taken)->toHaveCount(2)
+        ->and(file_get_contents($this->root.'/a.md.bak'))->toBe('old backup')
+        ->and(file_get_contents($this->root.'/a.md.bak.'.date('YmdHis')))->toBe('taken')
+        ->and($line)->toStartWith('backed up a.md to a.md.bak.');
+});
+
+it('keeps a corrupt manifest as a backup and reports it', function () {
+    mkdir($this->root.'/.ai');
+    file_put_contents($this->root.'/.ai/manifest.json', '{not json');
+
+    $files = projectFiles($this->root);
+
+    expect($files->recovered())->toBe('.ai/manifest.json.bak')
+        ->and(file_get_contents($this->root.'/.ai/manifest.json.bak'))->toBe('{not json')
+        ->and($files->put('a.md', 'one'))->toBe('created a.md');
+});
+
+it('leaves no temp files behind', function () {
+    projectFiles($this->root)->put('a.md', 'one');
+    projectFiles($this->root)->put('a.md', 'two');
+
+    expect(array_values(array_diff(scandir($this->root), ['.', '..', '.ai'])))->toBe(['a.md']);
+});

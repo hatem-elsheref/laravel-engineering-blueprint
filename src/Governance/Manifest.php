@@ -11,12 +11,30 @@ final class Manifest
     /** @var array<string, string> */
     private array $hashes = [];
 
+    private ?string $recovered = null;
+
     public function __construct(private readonly Filesystem $files, private readonly string $root)
     {
-        if ($files->exists($this->path())) {
-            $stored = json_decode($files->get($this->path()), true);
-            $this->hashes = is_array($stored['files'] ?? null) ? $stored['files'] : [];
+        if (! $files->exists($this->path())) {
+            return;
         }
+
+        $stored = json_decode($files->get($this->path()), true);
+
+        if (is_array($stored) && is_array($stored['files'] ?? null)) {
+            $this->hashes = $stored['files'];
+
+            return;
+        }
+
+        $backup = Backup::path($files, $this->path());
+        $files->copy($this->path(), $backup);
+        $this->recovered = '.ai/'.basename($backup);
+    }
+
+    public function recovered(): ?string
+    {
+        return $this->recovered;
     }
 
     public function owns(string $relative): bool
@@ -43,7 +61,7 @@ final class Manifest
         ksort($this->hashes);
 
         $this->files->ensureDirectoryExists(dirname($this->path()));
-        $this->files->put(
+        $this->files->replace(
             $this->path(),
             json_encode(['files' => $this->hashes], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
         );

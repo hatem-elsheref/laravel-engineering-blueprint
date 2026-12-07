@@ -22,3 +22,26 @@ it('is idempotent', function () {
 
     expect(MarkedBlock::apply($once, 'Same'))->toBe($once);
 });
+
+it('refuses a start marker without an end and leaves the text alone', function () {
+    $text = "Intro\n<!-- blueprint:start -->\nmy own notes\n";
+
+    expect(MarkedBlock::apply($text, 'Ours'))->toBeNull();
+});
+
+it('refuses an end marker without a start', function () {
+    expect(MarkedBlock::apply("Intro\n<!-- blueprint:end -->\n", 'Ours'))->toBeNull();
+});
+
+it('refuses an end marker that comes before the block', function () {
+    $text = "<!-- blueprint:end -->\ntext\n<!-- blueprint:start -->\nold\n<!-- blueprint:end -->\n";
+
+    expect(MarkedBlock::apply($text, 'Ours'))->toBeNull();
+});
+
+it('keeps windows line endings', function () {
+    $once = MarkedBlock::apply("Line one\r\nLine two\r\n", "A\nB");
+
+    expect(preg_match('/(?<!\r)\n/', $once))->toBe(0)
+        ->and(MarkedBlock::apply($once, "A\nB"))->toBe($once);
+});
