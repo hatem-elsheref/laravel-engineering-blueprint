@@ -46,4 +46,3 @@ it('hides which purchase-orders exist from guests', function (): void {
 it('is not served on the central domain', function (): void {
     $this->actingAs($this->user)->get(url('/purchase-orders'))->assertNotFound();
 });
-

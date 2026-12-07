@@ -7,8 +7,8 @@ namespace {{ namespace }};
 {{ imports }}
 final class Create{{ entity }}
 {
-    public function handle({{ entity }}Data $data): {{ entity }}
+    public function handle({{ entity }}Data ${{ variable }}Data): {{ entity }}
     {
-        return DB::transaction(fn (): {{ entity }} => {{ entity }}::create($data->toArray()));
+        return DB::transaction(fn (): {{ entity }} => {{ entity }}::create(${{ variable }}Data->toArray()));
     }
 }

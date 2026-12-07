@@ -55,12 +55,12 @@ it('accepts the documented onDelete values', function (string $onDelete, string 
     ['CASCADE', 'cascade'],
 ]);
 
-it('uses the configured module namespace for related models', function (): void {
+it('imports related models from other modules in the configured namespace', function (): void {
     config()->set('blueprint.profile', 'modular');
     config()->set('blueprint.module_path', 'app/Domain');
 
     $path = sys_get_temp_dir().'/leb-schema-'.uniqid('', true).'.yaml';
-    file_put_contents($path, "fields:\n  - name: customerId\n    type: foreignId\n    references: customers\nrelations:\n  - type: hasMany\n    name: items\n    model: OrderItem\n");
+    file_put_contents($path, "fields:\n  - name: customerId\n    type: foreignId\n    references: customers\n    model: Crm.Customer\nrelations:\n  - type: hasMany\n    name: items\n    model: Billing.OrderItem\n  - type: hasMany\n    name: notes\n    model: OrderNote\n");
 
     try {
         [, $meta] = (new EntitySchemaLoader)->load($path, 'Orders', 'Order', new Modules);
@@ -68,7 +68,8 @@ it('uses the configured module namespace for related models', function (): void 
         @unlink($path);
     }
 
-    expect($meta->modelImports)->toContain('App\\Domain\\Orders\\Models\\Customer')
-        ->and($meta->modelImports)->toContain('App\\Domain\\Orders\\Models\\OrderItem')
-        ->and(implode(',', $meta->modelImports))->not->toContain('App\\Modules');
+    // OrderNote shares the model's namespace, so Pint would flag its import as unused.
+    expect($meta->modelImports)->toContain('App\\Domain\\Crm\\Models\\Customer')
+        ->and($meta->modelImports)->toContain('App\\Domain\\Billing\\Models\\OrderItem')
+        ->and(implode(',', $meta->modelImports))->not->toContain('OrderNote')->not->toContain('App\\Modules');
 });

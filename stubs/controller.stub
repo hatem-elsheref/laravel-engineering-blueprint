@@ -30,7 +30,7 @@ final class {{ entity }}Controller
 
     public function update({{ parentParameter }}Update{{ entity }}Request $request, {{ entity }} ${{ variable }}, Update{{ entity }} $action): {{ entity }}Resource
     {
-{{ nestedGuard }}        return new {{ entity }}Resource($action->handle(${{ variable }}, {{ entity }}Data::fromRequest($request)));
+{{ nestedUpdateGuard }}        return new {{ entity }}Resource($action->handle(${{ variable }}, {{ entity }}Data::fromRequest($request)));
     }
 
     public function destroy({{ parentParameter }}{{ entity }} ${{ variable }}, Delete{{ entity }} $action): Response

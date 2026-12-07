@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 final class CreatePurchaseOrder
 {
-    public function handle(PurchaseOrderData $data): PurchaseOrder
+    public function handle(PurchaseOrderData $purchaseOrderData): PurchaseOrder
     {
-        return DB::transaction(fn (): PurchaseOrder => PurchaseOrder::create($data->toArray()));
+        return DB::transaction(fn (): PurchaseOrder => PurchaseOrder::create($purchaseOrderData->toArray()));
     }
 }

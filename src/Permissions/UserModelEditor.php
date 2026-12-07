@@ -39,13 +39,30 @@ final class UserModelEditor
         }
 
         // First indented `use Foo, Bar;` (an in-class trait line; imports are not indented).
-        $edited = preg_replace('/^([ \t]+use[ \t]+[A-Za-z_\\\\][^;{]*?)[ \t]*;/m', '$1, HasRoles;', $source, 1, $count);
-
-        if ($edited === null || $count === 0) {
+        if (preg_match('/^[ \t]+use[ \t]+([A-Za-z_\\\\][^;{]*?)[ \t]*;/m', $source, $line, PREG_OFFSET_CAPTURE) !== 1) {
             return null;
         }
 
+        [$list, $offset] = $line[1];
+        $edited = substr($source, 0, $offset).self::withHasRoles($list).substr($source, $offset + strlen($list));
+
         return $imported === self::IMPORT ? $edited : self::addImport($edited);
+    }
+
+    /**
+     * Inserts HasRoles before the first trait that sorts after it, as Pint's ordered_traits does.
+     */
+    private static function withHasRoles(string $list): string
+    {
+        preg_match_all('/[^,\s][^,]*/', $list, $names, PREG_OFFSET_CAPTURE);
+
+        foreach ($names[0] as [$name, $offset]) {
+            if (strcasecmp(ltrim(trim($name), '\\'), 'HasRoles') > 0) {
+                return substr($list, 0, $offset).'HasRoles, '.substr($list, $offset);
+            }
+        }
+
+        return $list.', HasRoles';
     }
 
     /**

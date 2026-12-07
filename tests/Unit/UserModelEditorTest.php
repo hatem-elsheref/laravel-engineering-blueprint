@@ -18,7 +18,7 @@ it('adds HasRoles to the stock user model', function (string $fixture) {
     $source = (string) file_get_contents(__DIR__."/../Fixtures/user-models/{$fixture}.php.txt");
     $result = UserModelEditor::addHasRoles($source);
 
-    expect($result)->toContain('use HasFactory, Notifiable, HasRoles;')
+    expect($result)->toContain('use HasFactory, HasRoles, Notifiable;')
         ->toContain('use Spatie\Permission\Traits\HasRoles;')
         ->and(lintSource((string) $result))->toBe(0);
 
@@ -45,7 +45,7 @@ it('adds the trait when only the import exists, without duplicating it', functio
     $source = str_replace("use Illuminate\\Notifications\\Notifiable;\n", "use Illuminate\\Notifications\\Notifiable;\nuse Spatie\\Permission\\Traits\\HasRoles;\n", $source);
     $result = (string) UserModelEditor::addHasRoles($source);
 
-    expect($result)->toContain('use HasFactory, Notifiable, HasRoles;')
+    expect($result)->toContain('use HasFactory, HasRoles, Notifiable;')
         ->and(substr_count($result, 'use Spatie\Permission\Traits\HasRoles;'))->toBe(1)
         ->and(lintSource($result))->toBe(0);
 });
@@ -86,11 +86,22 @@ it('counts spatie\'s HasRoles in the class as set up', function (string $import,
 it('recognises a group import of HasRoles and does not import it again', function (string $import) {
     $result = (string) UserModelEditor::addHasRoles(userModelWith($import));
 
-    expect($result)->toContain('use HasFactory, Notifiable, HasRoles;')
+    expect($result)->toContain('use HasFactory, HasRoles, Notifiable;')
         ->not->toContain('use Spatie\Permission\Traits\HasRoles;')
         ->and(lintSource($result))->toBe(0);
 })->with([
     'use Spatie\Permission\Traits\{HasRoles};',
     'use Spatie\Permission\Traits\{HasPermissions, HasRoles};',
     'use Spatie\Permission\{Traits\HasRoles};',
+]);
+
+it('keeps the trait line in the order Pint sorts it', function (string $traits, string $expected) {
+    $source = "<?php\n\nnamespace App\\Models;\n\nclass User\n{\n    {$traits}\n}\n";
+
+    expect((string) UserModelEditor::addHasRoles($source))->toContain("    {$expected}\n");
+})->with([
+    'between' => ['use HasApiTokens, HasFactory, Notifiable;', 'use HasApiTokens, HasFactory, HasRoles, Notifiable;'],
+    'first' => ['use Notifiable;', 'use HasRoles, Notifiable;'],
+    'last' => ['use HasFactory;', 'use HasFactory, HasRoles;'],
+    'case-insensitive' => ['use hasApiTokens, notifiable;', 'use hasApiTokens, HasRoles, notifiable;'],
 ]);

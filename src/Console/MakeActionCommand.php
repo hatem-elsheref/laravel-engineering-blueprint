@@ -33,7 +33,7 @@ class MakeActionCommand extends ModuleClassCommand
     protected function values(string $module, string $moduleNamespace, string $class): array|string
     {
         $imports = [];
-        $data = null;
+        $dataClass = null;
         $dataInput = trim((string) $this->option('data'));
 
         if ($dataInput !== '') {
@@ -55,23 +55,23 @@ class MakeActionCommand extends ModuleClassCommand
                 return "Data class \"{$dataName}\" not found in {$dataFolder}. Create it with php artisan make:dto {$module} {$dataName}.";
             }
 
-            $data = pathinfo($file, PATHINFO_FILENAME);
-            $imports[] = "{$moduleNamespace}\\Data\\{$data}";
+            $dataClass = pathinfo($file, PATHINFO_FILENAME);
+            $imports[] = "{$moduleNamespace}\\Data\\{$dataClass}";
         }
 
-        $uses = $data === null ? '' : ' use ($data)';
         $body = '        // ...'."\n";
 
         if ($this->option('transaction')) {
             $imports[] = 'Illuminate\\Support\\Facades\\DB';
-            $body = "        DB::transaction(function (){$uses}: void {\n"
+            // No use (...) yet: Pint removes a closure import the placeholder body does not use.
+            $body = "        DB::transaction(function (): void {\n"
                 ."            // ...\n"
                 ."        });\n";
         }
 
         return [
             'imports' => $this->imports($imports),
-            'parameters' => $data === null ? '' : "{$data} \$data",
+            'parameters' => $dataClass === null ? '' : $dataClass.' $'.lcfirst($dataClass),
             'body' => $body,
         ];
     }

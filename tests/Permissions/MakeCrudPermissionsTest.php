@@ -81,7 +81,7 @@ it('writes the permission tests', function () {
         expect($test)->toContain("    \$this->grantPermissions(\$this->user, 'orders.view', 'orders.create', 'orders.update', 'orders.delete');\n})")
             ->toContain('use Best\Blueprint\Testing\InteractsWithPermissions;')
             ->toContain($name === 'OrderApiTest'
-                ? 'uses(RefreshDatabase::class, Best\\Blueprint\\Testing\\ActsAsApiUser::class, InteractsWithPermissions::class);'
+                ? 'uses(RefreshDatabase::class, ActsAsApiUser::class, InteractsWithPermissions::class);'
                 : 'uses(RefreshDatabase::class, InteractsWithPermissions::class);')
             ->toContain("it('denies users without the permission'")
             ->toContain("it('lets a super-admin in'")

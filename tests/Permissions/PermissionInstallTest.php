@@ -37,7 +37,7 @@ it('sets up permissions', function () {
         ->toContain('public static function roles(): array')
         ->not->toContain('{{')
         ->and(glob(database_path('migrations/*_000300_create_permission_tables.php')))->toHaveCount(1)
-        ->and(file_get_contents(app_path('Models/User.php')))->toContain('use HasFactory, Notifiable, HasRoles;');
+        ->and(file_get_contents(app_path('Models/User.php')))->toContain('use HasFactory, HasRoles, Notifiable;');
 
     foreach ([app_path('Shared/Permissions/Permissions.php'), app_path('Models/User.php'), ...glob(database_path('migrations/*.php'))] as $file) {
         $lint = new Process([PHP_BINARY, '-l', $file]);

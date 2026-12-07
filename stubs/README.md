@@ -48,6 +48,7 @@ The copy of this folder that `bin/leb-install` puts in `laravel-engineering-blue
 | `test-web-tenant.stub` | `make:crud --web` in a tenant module (tenant-saas) — Pest web tests on a real test tenant |
 | `tenant-model.stub` | `engineering:install --profile=tenant-saas` — `app/Models/Tenant.php` |
 | `tenant-routes.stub` | `engineering:install --profile=tenant-saas` — empty `routes/tenant.php` group |
+| `tenancy-service-provider.stub` | `engineering:install --profile=tenant-saas` — stancl's `TenancyServiceProvider` with return types, so Larastan level 6 passes |
 | `features-definitions.stub` | `engineering:install` (saas, tenant-saas) — `app/Shared/Features/Features.php` |
 | `settings-definitions.stub` | `engineering:install` (saas, tenant-saas) — `app/Shared/Settings/Settings.php` |
 | `features-migration.stub` | `engineering:install` — `features` table (tenant migrations in tenant-saas) |

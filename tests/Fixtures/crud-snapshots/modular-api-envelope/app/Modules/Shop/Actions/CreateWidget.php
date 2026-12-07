@@ -14,10 +14,10 @@ final class CreateWidget
     /**
      * The owner is the signed-in user, never request input.
      */
-    public function handle(WidgetData $data, User $owner): Widget
+    public function handle(WidgetData $widgetData, User $owner): Widget
     {
-        return DB::transaction(function () use ($data, $owner): Widget {
-            $widget = new Widget($data->toArray());
+        return DB::transaction(function () use ($widgetData, $owner): Widget {
+            $widget = new Widget($widgetData->toArray());
             $widget->user()->associate($owner);
             $widget->save();
 

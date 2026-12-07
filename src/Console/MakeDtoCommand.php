@@ -4,6 +4,7 @@ namespace Best\Blueprint\Console;
 
 use Best\Blueprint\Support\FieldException;
 use Best\Blueprint\Support\Fields;
+use Best\Blueprint\Support\PhpDoc;
 
 class MakeDtoCommand extends ModuleClassCommand
 {
@@ -49,6 +50,7 @@ class MakeDtoCommand extends ModuleClassCommand
 
         return [
             'imports' => $this->imports(array_values(array_filter(array_column($fields, 'import')))),
+            'constructorDoc' => PhpDoc::arrayParams(array_map(fn (array $f): array => [$f['type'], $f['name']], $fields), 'array<mixed>'),
             'properties' => $properties,
         ];
     }

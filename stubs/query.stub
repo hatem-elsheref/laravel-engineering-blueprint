@@ -13,6 +13,7 @@ final class List{{ plural }}
     public function handle(?int $perPage = null): LengthAwarePaginator
     {
         $query = {{ entity }}::query();{{ nestedScope }}
+
         return $query->latest('{{ listLatestColumn }}')->paginate(ListPerPage::resolve($perPage));
     }
 }

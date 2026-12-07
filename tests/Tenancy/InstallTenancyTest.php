@@ -1,7 +1,9 @@
 <?php
 
 use Best\Blueprint\Tenancy\TenancyDetector;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Testing\PendingCommand;
 
 beforeEach(function () {
@@ -39,11 +41,14 @@ it('sets up tenancy', function () {
 
     $config = file_get_contents(config_path('tenancy.php'));
 
-    expect($config)->toContain("'tenant_model' => \\App\\Models\\Tenant::class,")
+    expect($config)->toContain("\nuse App\\Models\\Tenant;\n")
+        ->toContain("'tenant_model' => Tenant::class,")
+        ->not->toContain('use Stancl\Tenancy\Database\Models\Tenant;')
         ->toContain("'central_domains' => [\n        'localhost',\n        '127.0.0.1',\n    ],")
         ->and(file_get_contents(app_path('Models/Tenant.php')))->toBe(file_get_contents(__DIR__.'/../../stubs/tenant-model.stub'))
+        ->and(file_get_contents(app_path('Providers/TenancyServiceProvider.php')))->toBe(file_get_contents(__DIR__.'/../../stubs/tenancy-service-provider.stub'))
         ->and(file_get_contents(base_path('routes/tenant.php')))->not->toContain("Route::get('/'")->toContain("Route::middleware(['web', 'tenant'])")
-        ->and(file_get_contents($this->providersPath))->toContain('App\Providers\TenancyServiceProvider::class')
+        ->and(require $this->providersPath)->toContain('App\Providers\TenancyServiceProvider')
         ->and(file_exists(database_path('migrations/tenant/0001_01_01_000000_create_users_table.php')))->toBeTrue();
 });
 
@@ -61,6 +66,34 @@ it('is idempotent', function () {
         ->assertExitCode(0);
 
     expect(file_get_contents(config_path('tenancy.php')))->toBe($config);
+});
+
+it('formats the files stancl/tenancy publishes with Pint', function () {
+    Process::fake();
+
+    installTenantSaas()->expectsOutputToContain('formatted the stancl/tenancy files with Pint')->assertExitCode(0);
+
+    Process::assertRan(fn (PendingProcess $process): bool => $process->command === [
+        'vendor/bin/pint',
+        'config/tenancy.php',
+        'database/migrations/'.basename(glob(database_path('migrations/*_create_tenants_table.php'))[0]),
+        'database/migrations/'.basename(glob(database_path('migrations/*_create_domains_table.php'))[0]),
+    ]);
+});
+
+it('formats nothing when the tenancy config already exists', function () {
+    File::put(config_path('tenancy.php'), "<?php\n\nreturn ['tenant_model' => \\App\\Models\\Tenant::class];\n");
+    Process::fake();
+
+    installTenantSaas()->doesntExpectOutputToContain('formatted the stancl/tenancy files')->assertExitCode(0);
+
+    Process::assertDidntRun(fn (PendingProcess $process): bool => ($process->command[0] ?? null) === 'vendor/bin/pint');
+});
+
+it('still accepts a tenant model written in full', function () {
+    File::put(config_path('tenancy.php'), "<?php\n\nreturn [\n    'tenant_model' => \\App\\Models\\Tenant::class,\n];\n");
+
+    installTenantSaas()->expectsOutputToContain('already set up: tenant_model')->assertExitCode(0);
 });
 
 it('keeps an edited tenancy config', function () {

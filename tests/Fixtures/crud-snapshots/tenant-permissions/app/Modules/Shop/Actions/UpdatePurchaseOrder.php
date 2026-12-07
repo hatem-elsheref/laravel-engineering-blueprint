@@ -10,10 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 final class UpdatePurchaseOrder
 {
-    public function handle(PurchaseOrder $purchaseOrder, PurchaseOrderData $data): PurchaseOrder
+    public function handle(PurchaseOrder $purchaseOrder, PurchaseOrderData $purchaseOrderData): PurchaseOrder
     {
-        return DB::transaction(function () use ($purchaseOrder, $data): PurchaseOrder {
-            $purchaseOrder->update($data->toArray());
+        return DB::transaction(function () use ($purchaseOrder, $purchaseOrderData): PurchaseOrder {
+            $purchaseOrder->update($purchaseOrderData->toArray());
 
             return $purchaseOrder->refresh();
         });

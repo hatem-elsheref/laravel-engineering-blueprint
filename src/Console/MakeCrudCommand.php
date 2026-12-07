@@ -18,6 +18,7 @@ use Best\Blueprint\Support\GeneratedPolicy;
 use Best\Blueprint\Support\ModuleName;
 use Best\Blueprint\Support\Modules;
 use Best\Blueprint\Support\PestDetector;
+use Best\Blueprint\Support\PhpDoc;
 use Best\Blueprint\Support\PhpLiteral;
 use Best\Blueprint\Support\PhpNames;
 use Best\Blueprint\Support\PhpSource;
@@ -707,6 +708,8 @@ class MakeCrudCommand extends Command
 
         $controller['values']['parentParameter'] = $nestedValues['parentParameter'];
         $controller['values']['nestedGuard'] = $nestedValues['nestedGuard'];
+        // update() has no authorize line before the guard, so the guard brings its own blank line.
+        $controller['values']['nestedUpdateGuard'] = $nestedValues['nestedGuard'] === '' ? '' : $nestedValues['nestedGuard']."\n";
 
         if ($nested !== null) {
             $controller['imports'] = [...$controller['imports'], $nested['parentModel']];
@@ -736,7 +739,7 @@ class MakeCrudCommand extends Command
             $modelImports[] = 'Illuminate\\Database\\Eloquent\\SoftDeletes';
         }
 
-        if ($schemaMeta->modelRelations !== '' || $nestedExtraRelations !== '') {
+        if (str_contains($schemaMeta->modelRelations, '): BelongsTo') || $nestedExtraRelations !== '') {
             $modelImports[] = 'Illuminate\\Database\\Eloquent\\Relations\\BelongsTo';
         }
 
@@ -763,9 +766,9 @@ class MakeCrudCommand extends Command
             $paths['model'] => $render('model.stub', "{$ns}\\Models", $modelImports, [
                 'fillable' => $this->lines($fields, fn (CrudField $f) => "'{$f->column}',", 8),
                 'casts' => $this->casts($fields),
-                'relations' => trim(($owner?->modelRelation() ?? '').$schemaMeta->modelRelations.$nestedExtraRelations),
+                'relations' => $this->members($owner?->modelRelation() ?? '', $schemaMeta->modelRelations, $nestedExtraRelations),
                 'modelScopes' => $schemaMeta->modelScopes,
-                'softDeletesUse' => $schemaMeta->softDeletes ? "\n    use SoftDeletes;\n" : '',
+                'softDeletesUse' => $schemaMeta->softDeletes ? "\n\n    use SoftDeletes;" : '',
                 'modelPrimaryKeyBlock' => $schemaMeta->modelPrimaryKeyBlock,
             ]),
             $paths['migration'] => $stubs->render('migration.stub', $common + [
@@ -796,6 +799,7 @@ class MakeCrudCommand extends Command
             $paths['data'] => $render('crud-data.stub', "{$ns}\\Data", [
                 "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request", ...$date,
             ], [
+                'constructorDoc' => PhpDoc::arrayParams(array_map(fn (CrudField $f): array => [$f->type, $f->property], $fields), 'list<string>'),
                 'properties' => $this->lines($fields, fn (CrudField $f) => "public {$f->type} \${$f->property},", 8),
                 'arguments' => $this->lines($fields, fn (CrudField $f) => "{$f->property}: {$f->fromRequest()},", 12),
                 'array' => $this->lines($fields, fn (CrudField $f) => "'{$f->column}' => \$this->{$f->property},", 12),
@@ -827,9 +831,8 @@ class MakeCrudCommand extends Command
                 $data, $model, "{$ns}\\Queries\\List{$names->plural}",
                 "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request",
                 "{$ns}\\Resources\\{$e}Resource",
-                'Illuminate\\Http\\JsonResponse', 'Illuminate\\Http\\Resources\\Json\\AnonymousResourceCollection',
-                'Illuminate\\Http\\Response', 'Illuminate\\Support\\Facades\\Gate',
-                ...($apiEnvelope ? ['Best\\Blueprint\\Http\\ApiResponse'] : []),
+                'Illuminate\\Http\\JsonResponse', 'Illuminate\\Http\\Response', 'Illuminate\\Support\\Facades\\Gate',
+                ...($apiEnvelope ? ['Best\\Blueprint\\Http\\ApiResponse'] : ['Illuminate\\Http\\Resources\\Json\\AnonymousResourceCollection']),
                 ...$controller['imports'],
             ], $controller['values']),
             $paths['resource'] => $render('resource.stub', "{$ns}\\Resources", [
@@ -849,6 +852,7 @@ class MakeCrudCommand extends Command
                     ...($names->tenant
                         ? [$model, 'App\\Models\\User', 'Best\\Blueprint\\Testing\\InteractsWithTenancy', 'Illuminate\\Foundation\\Testing\\DatabaseMigrations']
                         : [$model, 'App\\Models\\User', 'Illuminate\\Foundation\\Testing\\RefreshDatabase']),
+                    'Best\\Blueprint\\Testing\\ActsAsApiUser',
                     ...($feature === null ? [] : ['Best\\Blueprint\\Features\\FeatureAdmin']),
                     ...($permissions === null ? [] : ['Best\\Blueprint\\Testing\\InteractsWithPermissions']),
                     ...($nested === null ? [] : [$nested['parentModel']]),
@@ -927,6 +931,17 @@ class MakeCrudCommand extends Command
         sort($classes);
 
         return implode('', array_map(fn (string $c) => "use {$c};\n", $classes));
+    }
+
+    /**
+     * Model members for {{ relations }}: each block after one blank line.
+     */
+    private function members(string ...$blocks): string
+    {
+        return implode('', array_map(
+            fn (string $block): string => "\n".trim($block, "\n")."\n",
+            array_filter($blocks, fn (string $block): bool => trim($block) !== ''),
+        ));
     }
 
     /**
@@ -1465,12 +1480,13 @@ class MakeCrudCommand extends Command
 
         $relationMethod = Str::camel($parentEntity);
         $parentModel = "{$modules->namespace()}\\{$module}\\Models\\{$parentEntity}";
-        $relations = "\n\n    public function {$relationMethod}(): BelongsTo\n    {\n        return \$this->belongsTo({$parentEntity}::class);\n    }\n";
+        $relations = "    /**\n     * @return BelongsTo<{$parentEntity}, \$this>\n     */\n"
+            ."    public function {$relationMethod}(): BelongsTo\n    {\n        return \$this->belongsTo({$parentEntity}::class);\n    }\n";
 
         // The parent is bound in every controller action (a missing parent is a 404), so the route parameter is
         // usually the model; the key is taken either way.
         $parentKey = '$parent instanceof Model ? $parent->getKey() : $parent';
-        $scope = "\n        \$parent = \$request->route('{$parentNames->parameter}');\n        \$query->where('{$fkColumn}', {$parentKey});";
+        $scope = "\n        \$parent = \$request->route('{$parentNames->parameter}');\n        \$query->where('{$fkColumn}', {$parentKey});\n";
         $parentVariable = Str::camel($parentEntity);
 
         return [

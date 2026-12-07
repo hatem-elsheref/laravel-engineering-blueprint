@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 {{ imports }}
-uses(InteractsWithTenancy::class, DatabaseMigrations::class, Best\Blueprint\Testing\ActsAsApiUser::class{{ permissionUses }});
+uses(InteractsWithTenancy::class, DatabaseMigrations::class, ActsAsApiUser::class{{ permissionUses }});
 
 beforeEach(function (): void {
     // A real tenant (database + tenant migrations); users live in the tenant database.

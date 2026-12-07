@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Shop\Models\PurchaseOrder;
+use Best\Blueprint\Testing\ActsAsApiUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
-uses(RefreshDatabase::class, Best\Blueprint\Testing\ActsAsApiUser::class);
+uses(RefreshDatabase::class, ActsAsApiUser::class);
 
 beforeEach(function (): void {
     $this->user = User::factory()->create();
@@ -33,4 +34,3 @@ it('hides which purchase-orders exist from guests', function (): void {
     $this->getJson('/api/purchase-orders/999999')->assertForbidden();
     $this->actAsApiUser($this->user)->getJson('/api/purchase-orders/999999')->assertNotFound();
 });
-

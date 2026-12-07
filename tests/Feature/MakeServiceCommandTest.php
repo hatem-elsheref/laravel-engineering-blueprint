@@ -40,7 +40,7 @@ it('generates exact output', function (array $options, string $expected) {
     'no flags' => [[], serviceHeader('')
         ."    public function handle(): void\n    {\n        // ...\n    }\n}\n"],
     'data only' => [['--data' => 'OrderData'], serviceHeader("use App\\Modules\\Orders\\Data\\OrderData;\n\n")
-        ."    public function handle(OrderData \$data): void\n    {\n        // ...\n    }\n}\n"],
+        ."    public function handle(OrderData \$orderData): void\n    {\n        // ...\n    }\n}\n"],
 ]);
 
 it('refuses missing data class', function () {

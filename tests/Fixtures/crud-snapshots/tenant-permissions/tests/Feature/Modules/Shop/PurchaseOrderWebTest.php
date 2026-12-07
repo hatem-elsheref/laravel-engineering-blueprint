@@ -116,4 +116,3 @@ it('lets a super-admin in', function (): void {
 
     $this->actingAs($user)->get($this->tenantUrl('/purchase-orders'))->assertOk();
 });
-

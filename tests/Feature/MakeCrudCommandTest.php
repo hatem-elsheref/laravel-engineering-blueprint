@@ -360,7 +360,7 @@ it('generates api tests that authenticate via sanctum when routes use auth:sanct
 
     $test = file_get_contents(base_path('tests/Feature/Modules/Orders/OrderApiTest.php'));
 
-    expect($test)->toContain('ActsAsApiUser::class')
+    expect($test)->toContain('use Best\Blueprint\Testing\ActsAsApiUser;')->toContain('ActsAsApiUser::class')
         ->and($test)->toContain('actAsApiUser($this->user)')
         ->and($test)->toContain('$this->lebApiSanctum = true');
 });

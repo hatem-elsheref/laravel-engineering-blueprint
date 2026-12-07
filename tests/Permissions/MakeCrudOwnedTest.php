@@ -88,8 +88,8 @@ it('sets the owner in the create action, never from input', function () {
     $action = file_get_contents(app_path('Modules/Orders/Actions/CreateOrder.php'));
     $data = file_get_contents(app_path('Modules/Orders/Data/OrderData.php'));
 
-    expect($action)->toContain('public function handle(OrderData $data, User $owner): Order')
-        ->toContain('new Order($data->toArray())')
+    expect($action)->toContain('public function handle(OrderData $orderData, User $owner): Order')
+        ->toContain('new Order($orderData->toArray())')
         ->toContain('->user()->associate($owner);')
         ->toContain('->save();')
         ->toContain('DB::transaction(')

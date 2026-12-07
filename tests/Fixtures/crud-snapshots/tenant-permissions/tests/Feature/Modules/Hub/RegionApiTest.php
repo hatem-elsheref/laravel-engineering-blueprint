@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Hub\Models\Region;
+use Best\Blueprint\Testing\ActsAsApiUser;
 use Best\Blueprint\Testing\InteractsWithPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
-uses(RefreshDatabase::class, Best\Blueprint\Testing\ActsAsApiUser::class, InteractsWithPermissions::class);
+uses(RefreshDatabase::class, ActsAsApiUser::class, InteractsWithPermissions::class);
 
 beforeEach(function (): void {
     $this->user = User::factory()->create();

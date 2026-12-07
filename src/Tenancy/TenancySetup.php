@@ -2,11 +2,11 @@
 
 namespace Best\Blueprint\Tenancy;
 
+use Best\Blueprint\Support\BootstrapProviders;
 use Best\Blueprint\Support\StubRenderer;
 use Illuminate\Cache\TaggableStore;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Filesystem\Filesystem;
-use Illuminate\Support\ServiceProvider;
 
 /**
  * Sets up stancl/tenancy for the tenant-saas profile. Every step can run again safely.
@@ -14,6 +14,8 @@ use Illuminate\Support\ServiceProvider;
 class TenancySetup
 {
     private const PROVIDER = 'App\\Providers\\TenancyServiceProvider';
+
+    private const STANCL_TENANT = "use Stancl\\Tenancy\\Database\\Models\\Tenant;\n";
 
     private const DEFAULT_CENTRAL = "    'central_domains' => [\n        '127.0.0.1',\n        'localhost',\n    ],";
 
@@ -64,7 +66,9 @@ class TenancySetup
         $routesExisted = $this->files->exists($routes);
 
         app(Kernel::class)->call('tenancy:install');
-        $lines = ['ran tenancy:install'];
+        // stancl's provider has no return types, which Larastan level 6 rejects; ours is the same code, typed.
+        $this->files->put(app_path('Providers/TenancyServiceProvider.php'), $this->stubs->render('tenancy-service-provider.stub', []));
+        $lines = ['ran tenancy:install', ...PublishedFiles::format()];
 
         if (! $routesExisted) {
             // Replace the package's demo "/" route, which would shadow the app's home page on central domains.
@@ -98,12 +102,13 @@ class TenancySetup
         $contents = $this->files->get($path);
         $lines = [];
 
-        $wanted = "    'tenant_model' => \\App\\Models\\Tenant::class,";
+        $short = str_contains($contents, "    'tenant_model' => Tenant::class,");
 
-        if (str_contains($contents, $wanted)) {
+        if (str_contains($contents, "    'tenant_model' => \\App\\Models\\Tenant::class,") || ($short && str_contains($contents, "\nuse App\\Models\\Tenant;\n"))) {
             $lines[] = 'already set up: tenant_model';
-        } elseif (str_contains($contents, "    'tenant_model' => Tenant::class,")) {
-            $contents = str_replace("    'tenant_model' => Tenant::class,", $wanted, $contents);
+        } elseif ($short && str_contains($contents, self::STANCL_TENANT)) {
+            // Swap the import, so the config keeps the short name Pint wants.
+            $contents = TenantImport::swap($contents, self::STANCL_TENANT);
             $lines[] = 'config/tenancy.php: tenant_model';
         } else {
             $lines[] = "Set 'tenant_model' => \\App\\Models\\Tenant::class in config/tenancy.php.";
@@ -169,13 +174,11 @@ class TenancySetup
 
     private function registerProvider(): string
     {
-        $path = app()->getBootstrapProvidersPath();
-
-        if ($this->files->exists($path) && str_contains($this->files->get($path), self::PROVIDER.'::class')) {
+        if (BootstrapProviders::has(self::PROVIDER)) {
             return 'already set up: '.self::PROVIDER;
         }
 
-        return ServiceProvider::addProviderToBootstrapFile(self::PROVIDER)
+        return BootstrapProviders::add(self::PROVIDER)
             ? 'registered '.self::PROVIDER.' in bootstrap/providers.php'
             : 'bootstrap/providers.php not found. Register '.self::PROVIDER.' manually.';
     }

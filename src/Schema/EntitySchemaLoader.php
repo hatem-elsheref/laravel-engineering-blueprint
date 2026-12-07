@@ -323,7 +323,7 @@ final class EntitySchemaLoader
             };
         }
 
-        return [implode("\n", $lines), true];
+        return ["\n".implode("\n", $lines), true];
     }
 
     private function resolvePath(string $schemaPath): string
@@ -475,9 +475,14 @@ final class EntitySchemaLoader
         }
 
         $relatedFqn = Str::beforeLast($moduleNamespace, '\\')."\\{$relatedModule}\\Models\\{$relatedEntity}";
-        $modelImports[] = $relatedFqn;
+        // A model in the same module shares the namespace and needs no import.
+        if ($relatedModule !== $module) {
+            $modelImports[] = $relatedFqn;
+        }
+
         $relationMethod = Str::camel(Str::beforeLast($column, '_id') ?: Str::singular($references));
-        $relations[] = "    public function {$relationMethod}(): \\Illuminate\\Database\\Eloquent\\Relations\\BelongsTo\n"
+        $relations[] = "    /**\n     * @return BelongsTo<{$relatedEntity}, \$this>\n     */\n"
+            ."    public function {$relationMethod}(): BelongsTo\n"
             ."    {\n"
             ."        return \$this->belongsTo({$relatedEntity}::class);\n"
             ."    }\n";
@@ -640,7 +645,7 @@ final class EntitySchemaLoader
             if (preg_match('/^[A-Z][A-Za-z0-9]*$/', $method) !== 1) {
                 throw SchemaException::invalid("scope {$name}: name must use only letters and digits");
             }
-            $blocks[] = "    /**\n     * @param Builder<static> \$query\n     */\n"
+            $blocks[] = "    /**\n     * @param  Builder<static>  \$query\n     */\n"
                 ."    public function scope{$method}(Builder \$query): void\n"
                 ."    {\n"
                 ."        \$query->where('{$column}', {$value});\n"
@@ -892,7 +897,9 @@ final class EntitySchemaLoader
 
             [$relatedModule, $relatedEntity] = $this->resolveRelatedModel($related, $module);
             $relatedFqn = "{$modulesNamespace}\\{$relatedModule}\\Models\\{$relatedEntity}";
-            $modelImports[] = $relatedFqn;
+            if ($relatedModule !== $module) {
+                $modelImports[] = $relatedFqn;
+            }
 
             $foreignKey = $item['foreignKey'] ?? Str::snake($entity).'_id';
 
@@ -902,7 +909,8 @@ final class EntitySchemaLoader
 
             self::assertIdentifier($foreignKey, "relation {$name}: foreignKey");
 
-            $relations[] = "    public function {$method}(): \\Illuminate\\Database\\Eloquent\\Relations\\HasMany\n"
+            $relations[] = "    /**\n     * @return HasMany<{$relatedEntity}, \$this>\n     */\n"
+                ."    public function {$method}(): HasMany\n"
                 ."    {\n"
                 ."        return \$this->hasMany({$relatedEntity}::class, '{$foreignKey}');\n"
                 ."    }\n";
@@ -1009,9 +1017,9 @@ final class EntitySchemaLoader
 
             return [
                 'migrationLine' => '',
-                'modelBlock' => "\n    public \$incrementing = false;\n\n"
+                'modelBlock' => "\n\n    public \$incrementing = false;\n\n"
                     ."    protected \$primaryKey = '{$first}';\n\n"
-                    .'    // Composite primary key ('.implode(', ', $snaked).") — route binding uses {$first} only; see docs/SCHEMA-DSL.md.\n",
+                    .'    // Composite primary key ('.implode(', ', $snaked).") — route binding uses {$first} only; see docs/SCHEMA-DSL.md.",
                 'listLatestColumn' => 'created_at',
                 'compositeColumns' => $snaked,
                 'imports' => [],
@@ -1037,14 +1045,14 @@ final class EntitySchemaLoader
         return match ($idType) {
             'uuid' => [
                 'migrationLine' => '            $table->uuid(\'id\')->primary();',
-                'modelBlock' => "\n    use HasUuids;\n",
+                'modelBlock' => "\n\n    use HasUuids;",
                 'listLatestColumn' => 'created_at',
                 'compositeColumns' => [],
                 'imports' => ['Illuminate\\Database\\Eloquent\\Concerns\\HasUuids'],
             ],
             'ulid' => [
                 'migrationLine' => '            $table->ulid(\'id\')->primary();',
-                'modelBlock' => "\n    use HasUlids;\n",
+                'modelBlock' => "\n\n    use HasUlids;",
                 'listLatestColumn' => 'created_at',
                 'compositeColumns' => [],
                 'imports' => ['Illuminate\\Database\\Eloquent\\Concerns\\HasUlids'],

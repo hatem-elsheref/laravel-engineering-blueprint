@@ -2,6 +2,7 @@
 
 namespace Best\Blueprint\Console;
 
+use Best\Blueprint\Support\BootstrapProviders;
 use Best\Blueprint\Support\FileWriter;
 use Best\Blueprint\Support\ModuleName;
 use Best\Blueprint\Support\Modules;
@@ -13,7 +14,6 @@ use Best\Blueprint\Support\StubRenderer;
 use Best\Blueprint\Tenancy\TenancyDetector;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
-use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -88,7 +88,7 @@ class MakeModuleCommand extends Command
 
         $provider = $namespace.'\\Provider';
 
-        if (ServiceProvider::addProviderToBootstrapFile($provider)) {
+        if (BootstrapProviders::add($provider)) {
             $this->line("registered {$provider} in bootstrap/providers.php");
         } else {
             $this->warn("bootstrap/providers.php not found. Register {$provider} manually.");

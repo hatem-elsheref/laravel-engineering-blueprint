@@ -10,10 +10,10 @@ final class Create{{ entity }}
     /**
      * The owner is the signed-in user, never request input.
      */
-    public function handle({{ entity }}Data $data, User $owner): {{ entity }}
+    public function handle({{ entity }}Data ${{ variable }}Data, User $owner): {{ entity }}
     {
-        return DB::transaction(function () use ($data, $owner): {{ entity }} {
-            ${{ variable }} = new {{ entity }}($data->toArray());
+        return DB::transaction(function () use (${{ variable }}Data, $owner): {{ entity }} {
+            ${{ variable }} = new {{ entity }}(${{ variable }}Data->toArray());
             ${{ variable }}->user()->associate($owner);
             ${{ variable }}->save();
 

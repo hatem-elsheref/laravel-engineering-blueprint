@@ -298,7 +298,7 @@ final readonly class CrudField
             'bool' => "\$request->boolean({$key})",
             'array' => "array_values(array_filter((array) \$request->validated({$key}), fn (\$value) => \$value !== null && \$value !== ''))",
             'date' => "CarbonImmutable::parse(\$request->validated({$key}))->setTimezone(config('app.timezone'))",
-            'enum' => class_basename($this->import).'::from((string) \$request->string({$key}))',
+            'enum' => class_basename($this->import)."::from((string) \$request->string({$key}))",
             default => throw $this->unknownKind(),
         };
 
