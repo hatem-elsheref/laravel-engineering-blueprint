@@ -104,19 +104,19 @@ Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.curs
 
 `tests/Arch/StandardTest.php`:
 
-- uses Pest's `laravel` and `security` presets. Among other rules, the `laravel` preset requires:
+- uses Pest's `laravel` and `security` presets. The `laravel` preset skips `App\Modules`, because it expects controllers, requests and models only under `App\Http` and `App\Models`; the rules after it cover module code. Among other rules, the `laravel` preset requires:
   - Mailables in `App\Mail` and Jobs in `App\Jobs` to implement `ShouldQueue`;
   - controllers to have no public methods besides `__construct`, `__invoke`, `index`, `show`, `create`, `store`, `edit`, `update`, `destroy` and `middleware`;
   - classes in `App\Http\Requests` to end in `Request` and have `rules()`, controllers to end in `Controller`, policies in `Policy`;
   - `App\Http` classes to be used only in `App\Http` and `App\Providers`, so Actions and Queries never take a Form Request;
   - no `dd`, `ddd`, `dump`, `env`, `exit` or `ray` in `App`;
-- forbids `var_dump` (the preset covers the other debug calls and `env()`);
-- stops controllers in `App\Http\Controllers` and in every `App\Modules\<Name>\Controllers` from depending on `Illuminate\Support\Facades\DB`, `Illuminate\Database\Eloquent\Builder` and `Illuminate\Database\Query\Builder`;
+- forbids `dd`, `dump`, `ray`, `var_dump` and `env()` in all PSR-4 code, modules included. `config/` is not PSR-4 code, so it may call `env()`. `ray` is only caught when the Ray package is installed; without it the call fails anyway;
+- stops controllers in `App\Http\Controllers` and in every `App\Modules\<Name>\Controllers` from depending on `Illuminate\Support\Facades\DB`, `Illuminate\Database\Eloquent\Builder` and `Illuminate\Database\Query\Builder`, with one test per namespace;
 - requires classes in `App\Http\Requests` and module `Requests` to extend `FormRequest`;
-- requires Actions and Jobs to be `final`, and Jobs to implement `ShouldQueue`;
-- forbids `Model::unguard()`.
+- requires Actions and Jobs in `App` and in every module to be `final`, and Jobs to implement `ShouldQueue`;
+- forbids `unguard(` and `unguarded(` anywhere in `app/` (a plain Pest test over the files, since arch tests can't see static calls).
 
-Namespaces that do not exist pass. "No `Model::query()` chains in controllers" and the comment and naming smells are guide and `review-change` rules, not checks.
+Modules are the folders in `app/Modules`, found when the test file loads. Namespaces that do not exist pass. "No `Model::query()` chains in controllers" and the comment and naming smells are guide and `review-change` rules, not checks.
 
 Composer scripts:
 

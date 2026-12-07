@@ -438,6 +438,7 @@
                     <thead><tr><th scope="col">المفتاح</th><th scope="col">الافتراضي</th><th scope="col">المعنى</th></tr></thead>
                     <tbody>
                         <tr><td><code>profile</code></td><td><code>null</code></td><td>نمط المشروع، ويكتبه <code>engineering:install</code></td></tr>
+                        <tr><td><code>strict</code></td><td><code>false</code></td><td>عندما تكون القيمة <code>true</code> تمامًا: نماذج صارمة خارج الإنتاج (التحميل الكسول والسمات المفقودة أو المُهمَلة بصمت ترمي استثناءً)، ورفض أوامر قاعدة البيانات المدمِّرة في الإنتاج، وتواريخ غير قابلة للتغيير. يكتب <code>engineering:install</code> القيمة <code>true</code>، وتحديث الحزمة وحده لا يغيّر شيئًا</td></tr>
                         <tr><td><code>module_path</code></td><td><code>'app/Modules'</code></td><td>مكان الوحدات، ويجب أن يكون داخل <code>app/</code></td></tr>
                         <tr><td><code>shared_path</code></td><td><code>'app/Shared'</code></td><td>مكان توليد تعريفات الميزات والإعدادات، ويجب أن يكون داخل <code>app/</code></td></tr>
                         <tr><td><code>stub_path</code></td><td><code>null</code></td><td>مجلد لتجاوز القوالب، يُجرَّب قبل <code>stubs/blueprint</code> وقوالب الحزمة</td></tr>

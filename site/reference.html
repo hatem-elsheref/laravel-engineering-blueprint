@@ -441,6 +441,7 @@
                     <thead><tr><th scope="col">Key</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
                     <tbody>
                         <tr><td><code>profile</code></td><td><code>null</code></td><td>The project profile; written by <code>engineering:install</code></td></tr>
+                        <tr><td><code>strict</code></td><td><code>false</code></td><td>When exactly <code>true</code>: strict models outside production (lazy loading, missing and silently discarded attributes throw), destructive database commands refused in production, immutable dates. <code>engineering:install</code> writes <code>true</code>; a package update alone changes nothing</td></tr>
                         <tr><td><code>module_path</code></td><td><code>'app/Modules'</code></td><td>Where modules live; must be inside <code>app/</code></td></tr>
                         <tr><td><code>shared_path</code></td><td><code>'app/Shared'</code></td><td>Where the feature and setting definitions are generated; must be inside <code>app/</code></td></tr>
                         <tr><td><code>stub_path</code></td><td><code>null</code></td><td>Stub override directory, tried before <code>stubs/blueprint</code> and the package stubs</td></tr>

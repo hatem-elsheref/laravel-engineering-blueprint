@@ -2,6 +2,7 @@
 
 return [
     'profile' => null, // set by php artisan engineering:install
+    'strict' => false, // true => strict models, no destructive DB commands in production, immutable dates; engineering:install sets true
     'module_path' => 'app/Modules',
     'shared_path' => 'app/Shared',
     'stub_path' => null, // null => package stubs; non-null => project override dir

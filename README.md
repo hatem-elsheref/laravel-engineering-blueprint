@@ -127,6 +127,7 @@ Enable route auth via `blueprint.route_auth` / `route_auth_web`, `make:crud --au
 | `idempotency` | `header`, `ttl`, `lock_seconds`, `wait_seconds` for the optional `idempotent` route middleware ([docs/IDEMPOTENCY.md](docs/IDEMPOTENCY.md)) |
 | `architecture` | Rules used by `engineering:architecture` ([docs/MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md)) |
 | `pr_size` | `lines`, `files` and `exclude` patterns used by `engineering:pr-size` ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
+| `strict` | `true` turns on strict models outside production, refuses destructive DB commands in production and uses immutable dates (default `false`; `engineering:install` writes `true`) ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)) |
 | `support.php`, `support.laravel` | Minimum supported versions |
 
 ## Customizing stubs
