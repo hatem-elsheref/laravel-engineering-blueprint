@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end check: build fresh Laravel apps for each profile, install this package from the local
-# path, generate code with its commands, migrate, run the generated tests and cache routes.
+# path, generate code with its commands, migrate, run the installed checks (composer check: Pint,
+# Larastan, Pest with the arch tests, strict mode on) and cache routes. The governance profile plants
+# code the checks must reject.
 #
 #   bin/e2e                         all profiles, latest Laravel
 #   bin/e2e --profile=saas          one profile (comma-separated list allowed)
@@ -9,7 +11,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROFILES="basic,modular,saas,tenant-saas"
+PROFILES="basic,modular,saas,tenant-saas,governance"
 LARAVEL="^13.0"
 KEEP=0
 
@@ -65,22 +67,23 @@ check_routes() {
   run "$app" php artisan route:clear || return 1
 }
 
+GOVERNANCE=(--agents=claude,cursor --no-git-hooks -n)
 FIELDS='name:string,price:?float,active:bool,tags:array,releasedAt:?Carbon\CarbonImmutable'
 
 profile_basic() {
   local app="$1"
   new_app "$app" 0 || return 1
-  run "$app" php artisan engineering:install --profile=basic --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=basic --permissions "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan permissions:sync || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
 }
 
 profile_modular() {
   local app="$1"
   new_app "$app" 0 || return 1
-  run "$app" php artisan engineering:install --profile=modular --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=modular --permissions "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan make:module Shop --api --web || return 1
   run "$app" php artisan make:crud Shop Product --api --web --permissions --owned "--fields=$FIELDS" || return 1
   run "$app" php artisan make:module Billing --api || return 1
@@ -90,14 +93,14 @@ profile_modular() {
   run "$app" php artisan make:action Shop PublishProduct --transaction || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan permissions:sync || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
 }
 
 profile_saas() {
   local app="$1"
   new_app "$app" 0 || return 1
-  run "$app" php artisan engineering:install --profile=saas --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=saas --permissions "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan features:sync || return 1
   run "$app" php artisan make:module Shop --api --web || return 1
@@ -107,18 +110,18 @@ profile_saas() {
   run "$app" php artisan feature:disable orders || return 1
   run "$app" php artisan feature:enable orders || return 1
   run "$app" php artisan setting:set orders.auto_confirm true || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
 }
 
 profile_tenant_saas() {
   local app="$1"
   new_app "$app" 1 || return 1
-  run "$app" php artisan engineering:install --profile=tenant-saas -n || return 1
+  run "$app" php artisan engineering:install --profile=tenant-saas "${GOVERNANCE[@]}" || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan tenant:create acme || return 1
   # Permissions added to an app that already has a tenant: the sync refuses until the tenant is migrated.
-  run "$app" php artisan engineering:install --profile=tenant-saas --permissions -n || return 1
+  run "$app" php artisan engineering:install --profile=tenant-saas --permissions "${GOVERNANCE[@]}" || return 1
   if (cd "$app" && php artisan permissions:sync) >>"$LOG" 2>&1; then
     log "  ✗ permissions:sync should refuse a tenant without permission tables"; return 1
   fi
@@ -139,8 +142,127 @@ profile_tenant_saas() {
   run "$app" php artisan permissions:sync || return 1
   run "$app" php artisan permissions:sync --central || return 1
   run "$app" php artisan feature:enable orders --tenant=acme || return 1
-  run "$app" php artisan test || return 1
+  run "$app" composer check || return 1
   check_routes "$app"
+}
+
+# Plants a file, expects composer check to fail naming the rule, then removes the file.
+rejects() {
+  local app="$1" rule="$2" file="$3" source="$4" out="$WORK/planted.log"
+  mkdir -p "$(dirname "$app/$file")"
+  printf '%s\n' "$source" >"$app/$file"
+  (cd "$app" && composer check) >"$out" 2>&1
+  local status=$?
+  cat "$out" >>"$LOG"
+  rm -f "$app/$file"
+  # Pest's agent output writes test names with underscores for spaces.
+  if [[ "$status" == 0 ]] || ! tr '_' ' ' <"$out" | grep -qF "$rule"; then
+    log "  ✗ composer check should reject $file with \"$rule\" (exit $status)"
+    tail -n 30 "$out" | sed 's/^/      /'
+    return 1
+  fi
+  log "  ✓ composer check rejects $file: $rule"
+}
+
+workflows() { (cd "$1" && find .github -type f ! -name blueprint.yml ! -name pull_request_template.md -exec shasum {} + 2>/dev/null | sort); }
+
+profile_governance() {
+  local app="$1" before
+  new_app "$app" 0 || return 1
+  run "$app" git init -q -b main || return 1
+  run "$app" git config user.email e2e@example.test || return 1
+  run "$app" git config user.name e2e || return 1
+  run "$app" git add -A || return 1
+  run "$app" git commit -q -m "chore: start" || return 1
+  before="$(workflows "$app")"
+  run "$app" php artisan engineering:install --profile=basic --agents=claude,cursor --git-hooks -n || return 1
+  if [[ "$(workflows "$app")" != "$before" ]]; then
+    log "  ✗ the app's own workflows changed"; return 1
+  fi
+  log "  ✓ the app's own workflows are unchanged${before:+ ($(wc -l <<<"$before" | tr -d ' ') files)}"
+  run "$app" composer check || return 1
+  run "$app" git add -A || return 1
+  run "$app" git commit -q -m "chore: install the blueprint governance" || return 1
+
+  rejects "$app" 'Attempted to lazy load [posts]' tests/Feature/LazyPostsTest.php "$(cat <<'PHP'
+<?php
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+it('reads every post', function () {
+    User::resolveRelationUsing('posts', fn (User $user): HasMany => $user->hasMany(User::class, 'id'));
+    User::factory()->count(2)->create();
+
+    User::all()->each(fn (User $user) => $user->posts);
+});
+PHP
+)" || return 1
+  rejects "$app" 'does not query the database' app/Http/Controllers/ReportController.php "$(cat <<'PHP'
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+
+class ReportController extends Controller
+{
+    public function index(): JsonResponse
+    {
+        return response()->json(DB::table('users')->get());
+    }
+}
+PHP
+)" || return 1
+  rejects "$app" 'no debug calls' app/Http/Controllers/DebugController.php "$(cat <<'PHP'
+<?php
+
+namespace App\Http\Controllers;
+
+class DebugController extends Controller
+{
+    public function index(): never
+    {
+        dd(1);
+    }
+}
+PHP
+)" || return 1
+  rejects "$app" 'actions are final' app/Actions/PublishPost.php "$(cat <<'PHP'
+<?php
+
+namespace App\Actions;
+
+class PublishPost
+{
+    public function handle(): bool
+    {
+        return true;
+    }
+}
+PHP
+)" || return 1
+  rmdir "$app/app/Actions" 2>/dev/null
+
+  run "$app" git checkout -q -b feature/large || return 1
+  seq 1 400 | sed 's/^/line /' >"$app/large.txt"
+  run "$app" git add large.txt || return 1
+  run "$app" git commit -q -m "feat: add a large file" || return 1
+  if (cd "$app" && php artisan engineering:pr-size --base=main) >>"$LOG" 2>&1; then
+    log "  ✗ engineering:pr-size should fail a 400-line change"; return 1
+  fi
+  log "  ✓ engineering:pr-size fails a 400-line change"
+
+  echo change >>"$app/large.txt"
+  run "$app" git add large.txt || return 1
+  if (cd "$app" && git commit -q -m "Added stuff") >>"$LOG" 2>&1; then
+    log "  ✗ the commit-msg hook should reject \"Added stuff\""; return 1
+  fi
+  log "  ✓ the commit-msg hook rejects \"Added stuff\""
 }
 
 IFS=',' read -r -a SELECTED <<<"$PROFILES"

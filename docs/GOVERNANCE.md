@@ -130,6 +130,7 @@ Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.curs
 - stops controllers in `App\Http\Controllers` and in every `App\Modules\<Name>\Controllers` from depending on `Illuminate\Support\Facades\DB`, `Illuminate\Database\Eloquent\Builder` and `Illuminate\Database\Query\Builder`, with one test per namespace;
 - requires classes in `App\Http\Requests` and module `Requests` to extend `FormRequest`;
 - requires Actions and Jobs in `App` and in every module to be `final`, and Jobs to implement `ShouldQueue`;
+- applies two of the `laravel` preset's rules to every module, one test per module: its `Controllers` have no public methods besides the resource methods listed above, and its `Mail` classes implement `ShouldQueue`;
 - forbids `unguard(`, `unguarded(` and `$guarded = []` anywhere in `app/` (a plain Pest test over the files, since arch tests can't see static calls). It matches text, so a comment containing these also fails it.
 
 Modules are the folders in `app/Modules`, found when the test file loads; a custom `blueprint.module_path` is not covered. Namespaces that do not exist pass. "No `Model::query()` chains in controllers" and the comment and naming smells are guide and `review-change` rules, not checks.

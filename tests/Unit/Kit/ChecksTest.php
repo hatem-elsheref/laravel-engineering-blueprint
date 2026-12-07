@@ -68,17 +68,20 @@ it('arch-tests app and module code', function () {
         'toExtend(FormRequest::class)',
         'toBeFinal()',
         'toImplement(ShouldQueue::class)',
+        "->expect(\$module.'\\\\Controllers')",
+        'not->toHavePublicMethodsBesides(',
+        "->expect(\$module.'\\\\Mail')",
         "'/Modules/*'",
         'unguard',
     );
 });
 
-it('renders Larastan level 6 with and without the module-boundary rules', function (string $moduleRules, array $includes) {
+it('renders Larastan level 6, reading model casts, with and without the module-boundary rules', function (string $moduleRules, array $includes) {
     $neon = str_replace('{{ moduleRules }}', $moduleRules, checkFile('phpstan.neon'));
 
     expect(Yaml::parse($neon))->toBe([
         'includes' => $includes,
-        'parameters' => ['level' => 6, 'paths' => ['app']],
+        'parameters' => ['level' => 6, 'paths' => ['app'], 'parseModelCastsMethod' => true],
     ]);
 })->with([
     'no modules' => ['', ['vendor/larastan/larastan/extension.neon']],

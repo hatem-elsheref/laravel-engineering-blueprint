@@ -45,6 +45,18 @@ foreach ($layer('Http\Controllers', 'Controllers') as $controllers) {
         ]);
 }
 
+// Two of the laravel preset's rules, for the module code it skips.
+foreach ($modules as $module) {
+    arch("{$module} controllers have only resource methods")
+        ->expect($module.'\\Controllers')
+        ->not->toHavePublicMethodsBesides(['__construct', '__invoke', 'index', 'show', 'create', 'store', 'edit', 'update', 'destroy', 'middleware']);
+
+    arch("{$module} mailables are queued")
+        ->expect($module.'\\Mail')
+        ->classes()
+        ->toImplement(ShouldQueue::class);
+}
+
 arch('requests are form requests')
     ->expect($layer('Http\Requests', 'Requests'))
     ->classes()
