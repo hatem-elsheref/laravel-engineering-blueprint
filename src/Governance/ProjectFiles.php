@@ -23,6 +23,16 @@ final class ProjectFiles
         return $this->manifest->recovered();
     }
 
+    /** True when the file exists, was not written by the installer and differs from what it would write. */
+    public function foreign(string $relative, string $contents): bool
+    {
+        $absolute = $this->root.'/'.$relative;
+
+        return $this->files->exists($absolute)
+            && ! $this->manifest->owns($relative)
+            && $this->files->get($absolute) !== $contents;
+    }
+
     public function put(string $relative, string $contents): string
     {
         $absolute = $this->root.'/'.$relative;

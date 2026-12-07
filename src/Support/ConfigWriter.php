@@ -12,6 +12,8 @@ class ConfigWriter
      */
     private const PROFILE_LINE = '/^(?<prefix>(?:    |\t)\'profile\'\s*=>\s*)(?<value>null|\'[^\'\n]*\'|"[^"\n$]*")(?=\s*,)/m';
 
+    private const STRICT_LINE = '/^(?<prefix>(?:    |\t)\'strict\'\s*=>\s*)(?<value>true|false)(?=\s*,)/m';
+
     private const ROUTE_AUTH_NULL = "/(?<prefix>(?:    |\t)'route_auth'\\s*=>\\s*)null(?=\\s*,)/";
 
     private const ROUTE_AUTH_WEB_NULL = "/(?<prefix>(?:    |\t)'route_auth_web'\\s*=>\\s*)null(?=\\s*,)/";
@@ -75,6 +77,37 @@ class ConfigWriter
         $this->files->put($path, $updated);
 
         return true;
+    }
+
+    /**
+     * Sets 'strict' => true, adding the key after the profile line in configs older than the key.
+     * Returns the output line, or '' when it is already on.
+     */
+    public function enableStrict(string $path): string
+    {
+        $contents = $this->files->get($path);
+
+        if (preg_match(self::STRICT_LINE, $contents, $strict) === 1) {
+            if ($strict['value'] === 'true') {
+                return '';
+            }
+
+            $this->files->put($path, (string) preg_replace(self::STRICT_LINE, '${1}true', $contents, 1));
+
+            return "set 'strict' => true in config/blueprint.php";
+        }
+
+        $profile = $this->profileMatch($contents);
+        $lineEnd = $profile === null ? false : strpos($contents, "\n", $profile[0]);
+
+        if ($profile === null || $lineEnd === false) {
+            return "edit by hand: config/blueprint.php (add 'strict' => true)";
+        }
+
+        $indent = str_starts_with($profile[1], "\t") ? "\t" : '    ';
+        $this->files->put($path, substr_replace($contents, "{$indent}'strict' => true,\n", $lineEnd + 1, 0));
+
+        return "added 'strict' => true to config/blueprint.php";
     }
 
     /**

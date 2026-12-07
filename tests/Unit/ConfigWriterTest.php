@@ -141,3 +141,24 @@ it('reads the recorded profile', function () {
     expect($this->writer->recordedProfile($this->path))->toBeNull()
         ->and($this->writer->recordedProfile($this->dir.'/missing.php'))->toBeNull();
 });
+
+it('turns strict on once', function () {
+    $this->writer->publish($this->path);
+
+    expect($this->writer->enableStrict($this->path))->toBe("set 'strict' => true in config/blueprint.php")
+        ->and(file_get_contents($this->path))->toContain("    'strict' => true, //")
+        ->and($this->writer->enableStrict($this->path))->toBe('');
+});
+
+it('adds strict after the profile line in an older config', function () {
+    writeConfig($this->path, "    'profile' => 'saas',\n");
+
+    expect($this->writer->enableStrict($this->path))->toBe("added 'strict' => true to config/blueprint.php")
+        ->and(file_get_contents($this->path))->toContain("    'profile' => 'saas',\n    'strict' => true,\n    'module_path'");
+});
+
+it('asks for a manual edit when there is no profile line to add strict after', function () {
+    writeConfig($this->path, '');
+
+    expect($this->writer->enableStrict($this->path))->toBe("edit by hand: config/blueprint.php (add 'strict' => true)");
+});

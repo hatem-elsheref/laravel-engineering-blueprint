@@ -101,3 +101,12 @@ it('asks every PR for what, why and how to test', function () {
 
     expect($headings[1])->toBe(['What', 'Why', 'How to test']);
 });
+
+it('ships a cors config that reads its origins from the env', function () {
+    $process = new Process([PHP_BINARY, '-l', dirname(__DIR__, 3).'/kit/checks/cors.php']);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(0)
+        ->and(substr_count(checkFile('cors.php'), "'supports_credentials' => false,"))->toBe(1)
+        ->and(checkFile('cors.php'))->toContain("'allowed_origins' => array_values(array_filter(explode(',', (string) env('CORS_ALLOWED_ORIGINS', ''))))");
+});
