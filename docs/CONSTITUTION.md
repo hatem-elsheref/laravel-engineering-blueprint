@@ -4,14 +4,9 @@
 
 ## Read in order
 
-1. [PHASE-0.md](./PHASE-0.md)
-2. [ARCHITECTURE.md](./ARCHITECTURE.md) + [MODULE-BOUNDARIES.md](./MODULE-BOUNDARIES.md)
-3. [NAMING.md](./NAMING.md)
-4. [TENANCY.md](./TENANCY.md) + [TENANCY-EXTENSIBILITY.md](./TENANCY-EXTENSIBILITY.md)
-5. [FEATURES.md](./FEATURES.md) · [SETTINGS.md](./SETTINGS.md) · [PERMISSIONS.md](./PERMISSIONS.md)
-6. [SECURITY-GENERATION.md](./SECURITY-GENERATION.md) when generating CRUD
-7. [VALIDATION.md](./VALIDATION.md) · [DTO.md](./DTO.md) · [ACTIONS.md](./ACTIONS.md) · [API-RESPONSES.md](./API-RESPONSES.md) · [TESTING.md](./TESTING.md) · [IDEMPOTENCY.md](./IDEMPOTENCY.md)
-8. [AI-WORKFLOW.md](./AI-WORKFLOW.md) for end-to-end agent tasks
+1. [CODE-STANDARD.md](./CODE-STANDARD.md): how code is written. The installed guide (`AGENTS.md`, `.ai/guide/`) is cut from it.
+2. [GOVERNANCE.md](./GOVERNANCE.md): what `engineering:install` writes, the checks, the agent hooks, PR size and commit rules.
+3. The capability specs only when working on that capability: modules ([MODULE-BOUNDARIES.md](./MODULE-BOUNDARIES.md)), tenancy, features, settings, permissions ([PHASE-0.md](./PHASE-0.md) lists them).
 
 Product model: [PRODUCT.md](./PRODUCT.md). Audit: [ENGINEERING-AUDIT.md](./ENGINEERING-AUDIT.md). Priorities: [ROADMAP.md](./ROADMAP.md).
 
@@ -21,33 +16,18 @@ Long-form discussion: [../rules.md](../rules.md).
 
 Phase 0 is **approved**. Package `best/laravel-engineering-blueprint` implements it. Ongoing work is tracked in roadmaps (generator, enforcement, quality) — not new architecture phases unless amended in PHASE-0.
 
-## Generate code with the commands
+## Write code to the standard
 
-Use Artisan; do not hand-copy stubs ([../README.md](../README.md)):
+Agents write the code themselves, following [CODE-STANDARD.md](./CODE-STANDARD.md), and finish only when the checks in [GOVERNANCE.md](./GOVERNANCE.md) pass (`composer check`, `composer pr-size`).
 
-```bash
-php artisan make:module Orders --api --web
-php artisan make:dto Orders OrderData --fields="name:string,quantity:int"
-php artisan make:action Orders CancelOrder --data=OrderData --transaction
-php artisan make:service Orders OrderPricing --data=OrderData
-php artisan make:crud Orders Order --fields="name:string,quantity:int" --api --web --permissions
-php artisan make:crud Orders Order --schema=orders/order.yaml --api   # enums, FKs, indexes — SCHEMA-DSL.md
-php artisan make:crud Orders Order --api --auth=sanctum --permissions   # or set blueprint.route_auth in config
-php artisan make:crud Orders Order --api --api-envelope   # optional { data, meta } JSON envelope
-# Demo only: add --open-policy when not using --permissions
-```
-
-After module work: `php artisan engineering:architecture` ([MODULE-BOUNDARIES.md](./MODULE-BOUNDARIES.md)).
-
-Production CRUD: prefer **`--permissions`** (and **`--owned`** when rows belong to users). Route auth is opt-in on `make:crud`; greenfield: **`bin/new-app`** without **`--demo`**. See [AUTHENTICATION.md](./AUTHENTICATION.md) and [SECURITY-GENERATION.md](./SECURITY-GENERATION.md).
-
-Publish stubs: `php artisan vendor:publish --tag=blueprint-stubs`.
+The package generators (`make:module`, `make:action`, `make:crud` and the rest, see [../README.md](../README.md)) are optional helpers. Their output is a first draft held to the same standard.
 
 ## Non-negotiables (summary)
 
-- Modular monolith: `app/Modules/` + `app/Shared/`; cross-module via contracts, public actions, events ([MODULE-BOUNDARIES.md](./MODULE-BOUNDARIES.md)).
-- Controllers: HTTP only; business logic in Actions/Services.
-- Requests + Data for input; Queries for list/read patterns.
+- Modular monolith when the profile has modules: `app/Modules/` + `app/Shared/`; cross-module via contracts, public actions, events ([MODULE-BOUNDARIES.md](./MODULE-BOUNDARIES.md)).
+- Controllers: HTTP only; business logic in Actions (Services only for shared or external logic).
+- Code: [CODE-STANDARD.md](./CODE-STANDARD.md); small PRs and commit format: [GOVERNANCE.md](./GOVERNANCE.md).
+- Form Requests for input (Data objects when a shape is shared); Queries for list/read patterns.
 - Migrations: global paths only — never inside modules.
 - Tenancy: default profile is DB-per-tenant; not the only strategy long-term ([TENANCY-EXTENSIBILITY.md](./TENANCY-EXTENSIBILITY.md)).
 - Features/settings: per profile; backend enforcement when disabled.

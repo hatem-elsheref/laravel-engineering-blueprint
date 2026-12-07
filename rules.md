@@ -2,12 +2,16 @@
 
 > **Authority:** If anything below disagrees with **`docs/`**, the specs win. Read [docs/DOCUMENT-HIERARCHY.md](docs/DOCUMENT-HIERARCHY.md) and [docs/CONSTITUTION.md](docs/CONSTITUTION.md) before implementing. Agents should treat [docs/CONSTITUTION.md](docs/CONSTITUTION.md) as the entry point, not this file alone.
 
-## Current standard (synced with Phase 0, 2026-11)
+## Current standard (synced with Phase 0, 2026-12)
 
 Phase 0 is **approved** and implemented in package **`best/laravel-engineering-blueprint`**. Package phases 0–10 are complete (see [docs/PHASE-0.md](docs/PHASE-0.md)).
 
+Agents write the code themselves, to [docs/CODE-STANDARD.md](docs/CODE-STANDARD.md). `php artisan engineering:install` puts the guide, checks and agent hooks into the app ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)).
+
 | Topic | Spec |
 |-------|------|
+| How code is written | [docs/CODE-STANDARD.md](docs/CODE-STANDARD.md) |
+| Installed guide, checks, hooks, PR size, commits | [docs/GOVERNANCE.md](docs/GOVERNANCE.md) |
 | Structure, layers, CRUD shape | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Cross-module imports | [docs/MODULE-BOUNDARIES.md](docs/MODULE-BOUNDARIES.md) · enforce with `php artisan engineering:architecture` |
 | Names | [docs/NAMING.md](docs/NAMING.md) |
@@ -19,10 +23,15 @@ Phase 0 is **approved** and implemented in package **`best/laravel-engineering-b
 
 > **Historical command names:** the design sections further down use `php artisan make:module-crud`. That command was never shipped; the real generator is **`php artisan make:crud`** (and `make:nested-crud` for child APIs). Use the commands below.
 
-### Generate code (never hand-copy stubs)
+### Install, then optional generators
 
 ```bash
 php artisan engineering:install --profile=modular   # basic | modular | saas | tenant-saas
+```
+
+The generators are optional helpers. Their output is a first draft held to [docs/CODE-STANDARD.md](docs/CODE-STANDARD.md):
+
+```bash
 php artisan make:module Orders --api --web
 php artisan make:dto Orders OrderData --fields="name:string,quantity:int"
 php artisan make:action Orders CancelOrder --data=OrderData --transaction
@@ -36,6 +45,7 @@ php artisan make:crud Orders Order --schema=orders/order.yaml --api    # enums, 
 - **Default `make:crud` policy** — deny-by-default for all abilities until you implement the policy or use **`--permissions`** / demo **`--open-policy`**.
 - **Migrations** — only `database/migrations/` and `database/migrations/tenant/`; never inside module folders.
 - **Quality (this repo)** — `composer check` (Pint, PHPStan 6, Pest); `bin/e2e` after generator/tenancy changes.
+- **Quality (apps)** — `composer check` and `composer pr-size` before every commit ([docs/GOVERNANCE.md](docs/GOVERNANCE.md)).
 - **PHPStan in apps** — include `vendor/best/laravel-engineering-blueprint/phpstan/blueprint-module-boundaries.neon` (`new`, static calls, `::class`, extends/implements; pair with `engineering:architecture` for `use` imports).
 
 ### Historical content below

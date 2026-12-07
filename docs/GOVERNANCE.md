@@ -1,0 +1,200 @@
+# Governance
+
+Status: approved (2026-12-07). Part of [Phase 0](./PHASE-0.md). Design record: [superpowers/specs/2026-12-07-ai-code-governance-design.md](./superpowers/specs/2026-12-07-ai-code-governance-design.md).
+
+Governance puts one code standard into a Laravel project and keeps every agent to it. It has three parts:
+
+- a guide every agent reads, cut from [CODE-STANDARD.md](./CODE-STANDARD.md);
+- checks that fail when the standard is broken;
+- agent hooks that make the agent run the checks before it says it is done.
+
+It is installed with every profile. The default install is governance only: tenancy, features, settings, permissions and generators are added only when asked for. `basic` means governance with no modules.
+
+## 1. Install
+
+```bash
+composer require best/laravel-engineering-blueprint
+php artisan engineering:install
+```
+
+The installer never runs Composer. When `larastan/larastan` or `pestphp/pest` is missing (`Composer\InstalledVersions::isInstalled`), it prints the lines below and writes nothing:
+
+```text
+Governance needs dev packages. Run: composer require --dev larastan/larastan:^3 pestphp/pest:^4
+Nothing was changed.
+```
+
+| Question | Flag | Default | Effect |
+|----------|------|---------|--------|
+| Profile | `--profile=` | recorded, else `modular` | Unchanged; `basic` is governance only |
+| Agents | `--agents=claude,cursor,codex,gemini,copilot` | `claude,cursor` | Only the chosen agents' adapters are written |
+| Frontend | `--frontend=blade\|api` | `blade` | Writes `views.md` or `api.md`; `api` also sets CORS |
+| Web origins (API only) | `--web-url=` (repeatable) | none | `config/cors.php` limited to those origins; credentials only when they share the API's root domain |
+| Git hooks | `--git-hooks` / `--no-git-hooks` | yes | Writes `.githooks/commit-msg` and runs `git config core.hooksPath .githooks` (asked first: it changes local git config) |
+
+`-n` uses the recorded answers or the defaults.
+
+## 2. Installed files
+
+```text
+AGENTS.md                          ≤150 lines: the hard rules and the list of topic files
+.ai/
+  manifest.json                    sha256 of every file the installer owns
+  .stop-blocks                     Stop-hook counter (added to .gitignore)
+  guide/                           topic files, each ≤120 lines
+    structure.md  naming.md  routes-and-controllers.md  validation-and-authorization.md
+    database.md  performance.md  security.md  testing.md  style.md  git.md
+    api.md | views.md              by --frontend
+    optional/modules.md            profiles with modules
+    optional/tenancy.md            tenant-saas
+    optional/features-and-settings.md   saas, tenant-saas
+    optional/permissions.md        --permissions
+  skills/
+    build-feature/SKILL.md         plan a small PR, test first, code, composer check, pr-size, commit
+    review-change/SKILL.md         checklist over the agent's own diff, including every style.md smell
+Adapters, only for the chosen agents:
+  claude    CLAUDE.md (@AGENTS.md), .claude/skills/<name> (copies of .ai/skills), .claude/settings.json hooks
+  cursor    .cursor/rules/laravel-standard.mdc (alwaysApply), .cursor/hooks.json
+  gemini    GEMINI.md
+  copilot   .github/copilot-instructions.md
+  codex     none (reads AGENTS.md)
+Checks:
+  tests/Arch/StandardTest.php      Pest arch rules (section 4)
+  phpstan.neon                     Larastan level 6, paths [app]; module-boundary rules when the profile has modules
+  pint.json                        {"preset": "laravel"}
+  composer.json scripts            check, check:dirty, pr-size
+  .github/workflows/blueprint.yml  composer check and engineering:pr-size against the PR base
+  .github/pull_request_template.md What / Why / How to test
+  .githooks/commit-msg             when git hooks are chosen
+config/blueprint.php               'strict' => true
+config/cors.php                    --frontend=api with --web-url
+```
+
+Each skill is at most 100 lines. Every adapter only points to `AGENTS.md` and `.ai/`, so nothing is duplicated.
+
+## 3. Owned and foreign files
+
+Owned files are the ones the installer wrote:
+
+- Each is written with its sha256 recorded in `.ai/manifest.json`.
+- A hash match means unedited, so a re-run may update the file.
+- A mismatch means edited, so the file is kept and the installer prints `kept (edited): <path>`.
+- With `--force`, an edited file is backed up first, to `<path>.bak`, or `<path>.bak.YmdHis` when a `.bak` exists.
+
+Foreign files (Laravel Boost's, or the developer's own) are never replaced:
+
+- Markdown (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `copilot-instructions.md`) gets a block between `<!-- blueprint:start -->` and `<!-- blueprint:end -->`. A re-run replaces only that block.
+- JSON hooks (`.claude/settings.json`, `.cursor/hooks.json`) are merged at key level. Existing hooks stay, and a re-run adds no duplicates.
+- `composer.json` scripts are added only when missing. Otherwise the installer prints `edit by hand: composer.json scripts.<name>`.
+- CI goes to its own `.github/workflows/blueprint.yml`. The app's `ci.yml` is never touched.
+
+Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.cursor/skills/leb-*`) are detected. The installer prints `Old kit found: delete <paths>.` and deletes nothing.
+
+## 4. Checks
+
+| Check | Catches | Where |
+|-------|---------|-------|
+| Strict models | Lazy loading (N+1), attributes missing from the select, attributes dropped by mass assignment | Every test run, local development |
+| Arch tests | The rules below | `composer check`, CI |
+| Larastan level 6 | Type errors, undefined methods | `composer check`, CI |
+| Pint | Style | `composer check`, CI; the agent hook formats each edited file |
+| `engineering:pr-size --base=<ref>` | More than 300 counted lines or 10 counted files against the base; prints the count, the limit and the counted files | CI; `build-feature` before each commit |
+| `commit-msg` hook | Message format | git |
+
+`tests/Arch/StandardTest.php`:
+
+- uses Pest's `laravel` and `security` presets;
+- forbids `dd`, `dump`, `ray` and `var_dump`, and `env()` outside `config/`;
+- stops controllers in `App\Http\Controllers` and in every `App\Modules\<Name>\Controllers` from depending on `Illuminate\Support\Facades\DB`, `Illuminate\Database\Eloquent\Builder` and `Illuminate\Database\Query\Builder`;
+- requires classes in `App\Http\Requests` and module `Requests` to extend `FormRequest`;
+- requires Actions and Jobs to be `final`, and Jobs to implement `ShouldQueue`;
+- forbids `Model::unguard()`.
+
+Namespaces that do not exist pass. "No `Model::query()` chains in controllers" and the comment and naming smells are guide and `review-change` rules, not checks.
+
+Composer scripts:
+
+| Script | Runs |
+|--------|------|
+| `check` | `pint --test`, `phpstan`, `pest --parallel` |
+| `check:dirty` | `php artisan engineering:check --dirty`: Pint and Larastan on the changed PHP files, then `pest --dirty`, within 120 s |
+| `pr-size` | `php artisan engineering:pr-size` |
+
+`composer check` on an empty app finishes in under 30 s.
+
+## 5. Strict runtime
+
+The service provider sets the runtime defaults from `config('blueprint.strict')`. Nothing in the app's own files is edited.
+
+- The package default is `'strict' => false`, so a `composer update` alone changes nothing in an existing app.
+- The installer writes `'strict' => true` into the app's `config/blueprint.php`.
+- When strict is on:
+  - `Model::shouldBeStrict(! app()->isProduction())`;
+  - `DB::prohibitDestructiveCommands(app()->isProduction())`;
+  - `Date::use(CarbonImmutable::class)`.
+
+## 6. Agent hooks
+
+The Stop hook is light. The full `composer check` and `composer pr-size` run in `build-feature` before every commit, and in CI.
+
+Claude Code (`.claude/settings.json`):
+
+- `PostToolUse` with matcher `Edit|Write|MultiEdit` runs `php artisan engineering:hook format`. It formats the edited file with Pint when it is a `*.php` file inside the project, and always exits 0.
+- `Stop` runs `php artisan engineering:hook stop`:
+  - With no PHP changes in `git status --porcelain`, the stop is allowed.
+  - Otherwise it runs `composer check:dirty`. When that fails, the stop is blocked (exit 2) with the last 60 lines of output and `Fix these, then finish.`
+  - After 3 blocked stops in a row, the next stop is let through and the counter in `.ai/.stop-blocks` resets. The agent must then report the failure. A passing check also resets the counter.
+
+Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking.
+
+Codex, Gemini and Copilot have no hooks. The guide tells them to run `composer check` and `composer pr-size` before they report done.
+
+## 7. PR size
+
+- One purpose per PR.
+- At most 300 changed lines and 10 files against the base branch.
+- Not counted: `tests/**`, `*.lock`, `lang/*.json`, `database/migrations/**`.
+- Committed, uncommitted and untracked changes all count, because the agent runs the check before committing. A rename counts once. A binary file counts as one file with 0 lines.
+- Larger work is split into a chain of PRs. CI fails above the limit.
+
+Config, in `config/blueprint.php`:
+
+```php
+'pr_size' => [
+    'lines' => 300,
+    'files' => 10,
+    'exclude' => ['tests/**', '*.lock', 'lang/*.json', 'database/migrations/**'],
+],
+```
+
+## 8. Commits and PR descriptions
+
+- Subject: `^(feat|fix|refactor|test|docs|chore|perf)(\([a-z0-9-]+\))?: \S.*$`, at most 72 characters, imperative, no trailing period.
+- Body: optional, separated from the subject by one blank line, lines at most 72 characters, says why.
+- The `commit-msg` hook runs `php artisan engineering:hook commit-msg "$1"`. It ignores `#` lines and trailing `Co-Authored-By:` and `Signed-off-by:` trailers, and exits 1 with the errors.
+- The PR description follows `.github/pull_request_template.md`: `## What`, `## Why`, `## How to test`.
+
+## 9. Guide text rule
+
+Every kit file and [CODE-STANDARD.md](./CODE-STANDARD.md) must not read as AI-written:
+
+- no comments restating code;
+- no docblocks repeating signatures;
+- no generic names (`$data`, `$result`, `Helper`, `Manager`, `Util`);
+- no emojis;
+- no filler sentences.
+
+Ceilings: installed `AGENTS.md` at most 150 lines, each `.ai/guide/*.md` at most 120, each skill at most 100.
+
+## 10. Verification
+
+Package tests (Pest) prove that:
+
+- the installer writes exactly the files for the chosen agents and frontend;
+- re-runs keep edited files and back them up with `--force`;
+- missing dev packages are refused with nothing written;
+- every guide file is within its ceiling, and `AGENTS.md` names every topic file;
+- the hooks give the documented exit codes, including the 3-block escape;
+- `engineering:pr-size` counts and excludes as specified.
+
+`bin/e2e` runs governance on a fresh app: `composer check` passes after install; a planted lazy load, `DB::table` in a controller, `dd()` and non-final Action each fail it; a 400-line change fails `engineering:pr-size`; a bad commit message is rejected.
