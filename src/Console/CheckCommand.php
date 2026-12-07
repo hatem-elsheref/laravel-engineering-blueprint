@@ -7,6 +7,7 @@ namespace Best\Blueprint\Console;
 use Best\Blueprint\Governance\ChangedFiles;
 use Best\Blueprint\Governance\GitFailed;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -38,7 +39,9 @@ class CheckCommand extends Command
             $this->line('git failed: '.$failure->getMessage());
 
             return self::FAILURE;
-        } catch (ProcessTimedOutException) {
+        } catch (ProcessTimedOutException $timeout) {
+            $this->writeOutput($timeout->result);
+
             return $this->timedOut();
         }
 
@@ -56,7 +59,7 @@ class CheckCommand extends Command
         $steps = [['vendor/bin/pint', '--test', '--dirty']];
 
         if ($files !== []) {
-            $steps[] = ['vendor/bin/phpstan', 'analyse', '--no-progress', ...$files];
+            $steps[] = ['vendor/bin/phpstan', 'analyse', '--no-progress', '--', ...$files];
         }
 
         $steps[] = ['vendor/bin/pest', '--dirty'];
@@ -67,16 +70,27 @@ class CheckCommand extends Command
     /** @param list<string> $command */
     private function runStep(array $command): int
     {
-        $left = (int) ceil(self::BUDGET - (microtime(true) - $this->startedAt));
+        $pending = Process::path(base_path())->forever();
 
-        if ($left < 1) {
-            return $this->timedOut();
+        if ($this->option('dirty')) {
+            $left = (int) ceil(self::BUDGET - (microtime(true) - $this->startedAt));
+
+            if ($left < 1) {
+                return $this->timedOut();
+            }
+
+            $pending->timeout($left);
         }
 
-        $process = Process::path(base_path())->timeout($left)->run($command);
-        $this->output->write($process->output().$process->errorOutput(), false, OutputInterface::OUTPUT_RAW);
+        $process = $pending->run($command);
+        $this->writeOutput($process);
 
         return $process->exitCode() ?? 1;
+    }
+
+    private function writeOutput(ProcessResult $process): void
+    {
+        $this->output->write($process->output().$process->errorOutput(), false, OutputInterface::OUTPUT_RAW);
     }
 
     private function timedOut(): int

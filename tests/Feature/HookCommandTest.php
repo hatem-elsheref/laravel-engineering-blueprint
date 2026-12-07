@@ -132,6 +132,49 @@ it('lets the 4th failure in a row through and resets the counter', function () {
     $this->artisan('engineering:hook', ['event' => 'stop'])->assertExitCode(2);
 });
 
+it('tells the user when the 4th failing stop is let through', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1);
+    hookInput('{"stop_hook_active": true}');
+    File::ensureDirectoryExists($this->project.'/.ai');
+    file_put_contents($this->project.'/.ai/.stop-blocks', '3');
+
+    $exitCode = Artisan::call('engineering:hook', ['event' => 'stop']);
+    $answer = json_decode(Artisan::output(), true);
+
+    expect($exitCode)->toBe(0)
+        ->and($answer)->toBeArray()->toHaveKeys(['systemMessage'])
+        ->and($answer)->not->toHaveKeys(['decision', 'continue'])
+        ->and($answer['systemMessage'])->toStartWith("Checks still failing after 3 blocked stops. The agent stopped anyway:\n")
+        ->and($answer['systemMessage'])->toContain('FAILED tests/Feature/TripTest.php');
+});
+
+it('prints nothing when the stop is allowed', function (string $status, int $checkExit) {
+    fakeGitAndPint($status);
+    fakeCheck($checkExit);
+
+    $exitCode = Artisan::call('engineering:hook', ['event' => 'stop']);
+
+    expect($exitCode)->toBe(0)->and(Artisan::output())->toBe('');
+})->with([
+    'no PHP changes' => ["?? README.md\0", 1],
+    'a passing check' => [" M app/Trip.php\0", 0],
+]);
+
+it('blocks the stop on the real check output', function () {
+    Process::preventStrayProcesses();
+    Process::fake(fn (PendingProcess $process) => match ($process->command[1] ?? '') {
+        'status' => Process::result(" M app/Trip.php\0"),
+        'rev-parse' => Process::result("\n"),
+        '--test' => Process::result('pint found app/Trip.php badly styled', exitCode: 1),
+        default => Process::result(),
+    });
+
+    $this->artisan('engineering:hook', ['event' => 'stop'])
+        ->expectsOutputToContain('pint found app/Trip.php badly styled')
+        ->assertExitCode(2);
+});
+
 it('starts a new chain when stop_hook_active is false', function () {
     fakeGitAndPint(" M app/Trip.php\0");
     fakeCheck(1);
@@ -177,6 +220,15 @@ it('answers Cursor with an empty object when the stop is allowed', function () {
     expect($exitCode)->toBe(0)->and(trim(Artisan::output()))->toBe('{}');
 });
 
+it('sends no blank lines when the failing output is empty', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1, '');
+
+    Artisan::call('engineering:hook', ['event' => 'stop', '--agent' => 'cursor']);
+
+    expect(json_decode(Artisan::output(), true)['followup_message'])->toBe('Fix these, then finish.');
+});
+
 it('lets Cursor stop after 3 followups in a row', function () {
     fakeGitAndPint(" M app/Trip.php\0");
     fakeCheck(1);
@@ -209,6 +261,10 @@ it('does not format other files', function (string $path) {
     File::ensureDirectoryExists($this->project.'-sibling');
     file_put_contents($this->project.'-sibling/Trip.php', "<?php\n");
     symlink($this->project.'-sibling/Trip.php', $this->project.'/app/Linked.php');
+    foreach (['vendor/acme/src/Trip.php', 'node_modules/acme/Trip.php', 'storage/framework/views/trip.php'] as $generated) {
+        File::ensureDirectoryExists(dirname($this->project.'/'.$generated));
+        file_put_contents($this->project.'/'.$generated, "<?php\n");
+    }
     hookInput(json_encode(['tool_input' => ['file_path' => str_replace(['{project}', '{name}'], [$this->project, basename($this->project)], $path)]]));
 
     $this->artisan('engineering:hook', ['event' => 'format'])->assertExitCode(0);
@@ -222,6 +278,9 @@ it('does not format other files', function (string $path) {
     'a link to outside' => ['{project}/app/Linked.php'],
     'missing' => ['{project}/app/Missing.php'],
     'no path' => [''],
+    'vendor' => ['{project}/vendor/acme/src/Trip.php'],
+    'node_modules' => ['{project}/node_modules/acme/Trip.php'],
+    'storage' => ['{project}/storage/framework/views/trip.php'],
 ]);
 
 it('exits 0 when Pint fails or the input is not JSON', function () {

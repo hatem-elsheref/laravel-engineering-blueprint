@@ -10,7 +10,7 @@ it('wires the Claude hooks to engineering:hook', function () {
 
     expect($settings['hooks']['PostToolUse'][0]['matcher'])->toBe('Edit|Write|MultiEdit')
         ->and($settings['hooks']['PostToolUse'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php artisan engineering:hook format'])
-        ->and($settings['hooks']['Stop'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php artisan engineering:hook stop']);
+        ->and($settings['hooks']['Stop'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php artisan engineering:hook stop', 'timeout' => 150]);
 });
 
 it('wires the Cursor hooks to engineering:hook', function () {
@@ -18,7 +18,7 @@ it('wires the Cursor hooks to engineering:hook', function () {
 
     expect($hooks)->toBe(['version' => 1, 'hooks' => [
         'afterFileEdit' => [['command' => 'php artisan engineering:hook format --agent=cursor']],
-        'stop' => [['command' => 'php artisan engineering:hook stop --agent=cursor']],
+        'stop' => [['command' => 'php artisan engineering:hook stop --agent=cursor', 'timeout' => 150]],
     ]]);
 });
 

@@ -8,7 +8,8 @@
         ],
         "stop": [
             {
-                "command": "php artisan engineering:hook stop --agent=cursor"
+                "command": "php artisan engineering:hook stop --agent=cursor",
+                "timeout": 150
             }
         ]
     }

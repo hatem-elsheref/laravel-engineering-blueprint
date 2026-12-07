@@ -129,9 +129,9 @@ Composer scripts:
 `engineering:check`:
 
 - `--dirty` runs `vendor/bin/pint --test --dirty`, then `vendor/bin/phpstan analyse --no-progress <changed .php files>`, then `vendor/bin/pest --dirty`. Larastan is skipped when no PHP file changed.
-- Changed files come from `git status --porcelain -z`, untracked files included. A renamed file is checked under its new path. Deleted files are never passed on. Paths are relative to the app, so an app inside a larger repository works.
+- Changed files come from `git status --porcelain -z`, untracked files included. They are passed to Larastan after `--`. A renamed file is checked under its new path. Deleted files are never passed on. Paths are relative to the app, so an app inside a larger repository works.
 - Without `--dirty` it runs `composer check`.
-- It stops at the first failing step and exits with that step's code. The whole command has 120 s; running out prints `Check timed out after 120 s.` and exits 1. A `git` failure prints `git failed: <message>` and exits 1.
+- It stops at the first failing step and exits with that step's code. `--dirty` has 120 s in total; the full check has no timeout. Running out prints the step's output so far, then `Check timed out after 120 s.`, and exits 1. A `git` failure prints `git failed: <message>` and exits 1.
 
 `composer check` on an empty app finishes in under 30 s.
 
@@ -152,15 +152,17 @@ The Stop hook is light. The full `composer check` and `composer pr-size` run in 
 
 Claude Code (`.claude/settings.json`):
 
-- `PostToolUse` with matcher `Edit|Write|MultiEdit` runs `php artisan engineering:hook format`. It formats the edited file with Pint when it is a `*.php` file inside the project, and always exits 0.
+- `PostToolUse` with matcher `Edit|Write|MultiEdit` runs `php artisan engineering:hook format`. It formats the edited file with Pint when it is a `*.php` file inside the project and not under `vendor/`, `node_modules/` or `storage/`, and always exits 0.
 - `Stop` runs `php artisan engineering:hook stop`:
   - With no PHP changes in `git status --porcelain`, the stop is allowed.
   - Otherwise it runs `engineering:check --dirty` (what `composer check:dirty` runs). When that fails, the stop is blocked (exit 2) with the last 60 lines of output and `Fix these, then finish.` on stderr.
-  - After 3 blocked stops in a row, the next stop is let through and the counter in `.ai/.stop-blocks` resets. The agent must then report the failure. A passing check also resets the counter.
+  - After 3 blocked stops in a row, the next stop is let through and the counter in `.ai/.stop-blocks` resets. The hook exits 0 and prints only `{"systemMessage": "Checks still failing after 3 blocked stops. The agent stopped anyway:\n<last 60 lines>"}`, which Claude Code shows to the user. The agent must then report the failure. A passing check also resets the counter.
+  - Parallel agent sessions in one checkout share `.ai/.stop-blocks`; there is no lock.
+  - The Stop entry has `"timeout": 150`, above the check's 120 s budget.
   - Claude sends `stop_hook_active: false` when a new stop chain starts. The counter is reset first, so blocks from an earlier chain never count.
   - When `git` itself fails, the stop is allowed.
 
-Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking, and with `{}` when the stop is allowed. It always exits 0. The same counter lets the 4th failing stop in a row through. The format hook reads `file_path` with `--agent=cursor`, and `tool_input.file_path` for Claude. Pint gets the real path only when it is a `*.php` file inside the project; symlinks out of the project are refused.
+Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking, and with `{}` when the stop is allowed, including the 4th failing stop in a row (Cursor has no known user-visible field, and `followup_message` would restart the agent). It always exits 0. Its `stop` entry also has `"timeout": 150`. The format hook reads `file_path` with `--agent=cursor`, and `tool_input.file_path` for Claude. Pint gets the real path only when it is a `*.php` file inside the project and outside `vendor/`, `node_modules/` and `storage/`; symlinks out of the project are refused.
 
 Codex, Gemini and Copilot have no hooks. The guide tells them to run `composer check` and `composer pr-size` before they report done.
 

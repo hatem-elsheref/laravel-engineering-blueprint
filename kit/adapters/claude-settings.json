@@ -16,7 +16,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "php artisan engineering:hook stop"
+                        "command": "php artisan engineering:hook stop",
+                        "timeout": 150
                     }
                 ]
             }

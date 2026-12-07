@@ -55,7 +55,7 @@ it('runs phpstan on the changed PHP files only', function () {
 
     $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
 
-    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', 'app/Trip.php', 'app/New.php', 'app/Renamed.php']);
+    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--', 'app/Trip.php', 'app/New.php', 'app/Renamed.php']);
 });
 
 it('passes paths relative to an app inside a larger repository', function () {
@@ -63,7 +63,7 @@ it('passes paths relative to an app inside a larger repository', function () {
 
     $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
 
-    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', 'app/Trip.php']);
+    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--', 'app/Trip.php']);
 });
 
 it('stops at the first failure with its exit code', function () {
@@ -82,6 +82,7 @@ it('runs composer check without --dirty', function () {
     $this->artisan('engineering:check')->assertExitCode(1);
 
     expect(ranCommands())->toBe([['composer', 'check']]);
+    Process::assertRan(fn (PendingProcess $process) => $process->command === ['composer', 'check'] && $process->timeout === null);
 });
 
 it('gives every step what is left of 120 seconds', function () {
@@ -94,10 +95,11 @@ it('gives every step what is left of 120 seconds', function () {
 });
 
 it('fails when the check times out', function () {
-    $timeout = new ProcessTimedOutException(new SymfonyTimeout(new SymfonyProcess(['vendor/bin/pest']), 1), new FakeProcessResult);
+    $timeout = new ProcessTimedOutException(new SymfonyTimeout(new SymfonyProcess(['vendor/bin/pest']), 1), new FakeProcessResult(output: 'partial pest output'));
     fakeSteps(" M app/Trip.php\0", ['vendor/bin/pest' => $timeout]);
 
     $this->artisan('engineering:check', ['--dirty' => true])
+        ->expectsOutputToContain('partial pest output')
         ->expectsOutputToContain('Check timed out after 120 s.')
         ->assertExitCode(1);
 });
