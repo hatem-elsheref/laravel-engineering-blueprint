@@ -34,7 +34,7 @@ Nothing was changed.
 
 Each question has a flag; questions without a flag are asked in the order above after the profile, git hooks first. The answers are recorded in `.ai/answers.json`, and `-n` uses the recorded answers or the defaults. Unknown agents or frontends, a web URL that is not an absolute `https://` URL (`http://` only for `localhost` and `*.test`) and `--web-url` without `--frontend=api` are refused with the reason and `Nothing was changed.`, before anything is written.
 
-With `--web-url`, the origins go to `CORS_ALLOWED_ORIGINS` in `.env` and `.env.example` (a value already there is never replaced: `edit by hand: .env CORS_ALLOWED_ORIGINS (have …, answered …)`), and `config/cors.php` reads them. Credentials are on only when every web host shares at least its last two labels with the `app.url` host (or both are `localhost`). An existing `config/cors.php` the installer did not write gets an `edit by hand: config/cors.php (…)` line.
+With `--web-url` (repeatable, or comma-separated), the origins go to `CORS_ALLOWED_ORIGINS` in `.env` and the same public origins to `.env.example`, which is committed (a value already there is never replaced: `edit by hand: .env CORS_ALLOWED_ORIGINS (have …, answered …)`), and `config/cors.php` reads them. A host must be plain DNS labels: wildcards and other characters are refused. Credentials are on only when every web host shares its last two labels with the `app.url` host, or its last three under a public suffix such as `co.uk`. An IP address shares only with the same IP, and `localhost` with `localhost`. An existing `config/cors.php` the installer did not write gets an `edit by hand: config/cors.php (…)` line.
 
 Git hooks: `.githooks/commit-msg` is written with mode 755. `git config core.hooksPath .githooks` runs only when the app root holds `.git`; otherwise the installer prints `Not a git repository: run git config core.hooksPath .githooks after git init.` A `core.hooksPath` already set (Husky, for example) is kept, with an `edit by hand:` line.
 
@@ -80,6 +80,8 @@ config/cors.php                    --frontend=api with --web-url (origins from C
 
 Each skill is at most 100 lines. Every adapter only points to `AGENTS.md` and `.ai/`, so nothing is duplicated.
 
+Commit `.ai/`; only `.ai/.stop-blocks` is ignored. The manifest and the recorded answers are shared, so `-n` and the edit detection work for the whole team.
+
 ## 3. Owned and foreign files
 
 Owned files are the ones the installer wrote:
@@ -99,6 +101,8 @@ Foreign files (Laravel Boost's, or the developer's own) are never replaced:
 - `.gitignore` gets `.ai/.stop-blocks` once.
 - An app with `phpstan.neon.dist` and no `phpstan.neon` gets `edit by hand: phpstan.neon.dist (…)` instead of a `phpstan.neon` that would override it.
 - Any other owned path that already holds a different file is left alone with `exists (not ours): <path>`.
+
+Files from an earlier answer are removed: a guide topic, a `.claude/skills` copy or an adapter file the installer owns that this run no longer writes (after switching `--frontend`, or dropping an agent) is deleted with `removed <path>`. An edited one is kept with `edit by hand: <path> (no longer used)`. Files the installer does not own are never removed, and neither are `config/cors.php` (removing it would widen CORS) and `.githooks/commit-msg`. The marked block in a foreign markdown file and the merged hooks of an agent you drop stay; remove them by hand.
 
 Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.cursor/skills/leb-*` and `.cursor/skills/laravel-engineering`) are detected. The installer prints `Old kit found: delete <paths>.` and deletes nothing.
 

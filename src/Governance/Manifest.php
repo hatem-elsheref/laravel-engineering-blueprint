@@ -57,6 +57,17 @@ final class Manifest
         $this->hashes[$relative] = hash('sha256', $contents);
     }
 
+    public function forget(string $relative): void
+    {
+        unset($this->hashes[$relative]);
+    }
+
+    /** @return list<string> */
+    public function paths(): array
+    {
+        return array_keys($this->hashes);
+    }
+
     public function save(): void
     {
         ksort($this->hashes);

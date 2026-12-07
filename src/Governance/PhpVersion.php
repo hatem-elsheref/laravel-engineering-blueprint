@@ -11,7 +11,8 @@ final class PhpVersion
     /** The lowest PHP minor a composer `require.php` constraint allows, never below the package's own minimum. */
     public static function lowest(?string $constraint): string
     {
-        preg_match_all('/(?<![<\d.])(?<!<=)(\d+)\.(\d+)/', (string) $constraint, $versions, PREG_SET_ORDER);
+        $lowerBounds = (string) preg_replace('/<=?\s*\d+(\.\d+)*/', '', (string) $constraint);
+        preg_match_all('/(?<![\d.])(\d+)\.(\d+)/', $lowerBounds, $versions, PREG_SET_ORDER);
 
         $lowest = null;
 

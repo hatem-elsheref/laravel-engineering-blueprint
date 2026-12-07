@@ -23,9 +23,13 @@ pest()->extend(SpatieTenancyTestCase::class)->afterEach(fn () => removeGovernanc
 const TESTBENCH_APP = __DIR__.'/../vendor/orchestra/testbench-core/laravel';
 
 $GLOBALS['testbenchOriginals'] ??= array_map(
-    fn (string $path): string => (string) file_get_contents(TESTBENCH_APP.'/'.$path),
+    fn (string $path): ?string => is_file(TESTBENCH_APP.'/'.$path) ? (string) file_get_contents(TESTBENCH_APP.'/'.$path) : null,
     array_combine($shipped = ['composer.json', '.gitignore', '.env.example', 'config/cors.php'], $shipped),
 );
+
+if (isset(json_decode((string) $GLOBALS['testbenchOriginals']['composer.json'], true)['scripts']['check'])) {
+    throw new RuntimeException('The testbench composer.json already has scripts.check: an earlier run left governance behind. Restore '.TESTBENCH_APP.'/composer.json first.');
+}
 
 function removeGovernanceFiles(): void
 {
@@ -40,8 +44,12 @@ function removeGovernanceFiles(): void
     ]));
 
     foreach ($GLOBALS['testbenchOriginals'] as $path => $contents) {
-        if (@file_get_contents(TESTBENCH_APP.'/'.$path) !== $contents) {
-            file_put_contents(TESTBENCH_APP.'/'.$path, $contents);
+        $absolute = TESTBENCH_APP.'/'.$path;
+
+        if ($contents === null) {
+            $files->delete($absolute);
+        } elseif (! is_file($absolute) || file_get_contents($absolute) !== $contents) {
+            file_put_contents($absolute, $contents);
         }
     }
 }

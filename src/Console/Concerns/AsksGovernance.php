@@ -31,7 +31,8 @@ trait AsksGovernance
                 ? (string) $this->choice('Blade pages, or an API for a separate frontend or mobile app?', GovernanceAnswers::FRONTENDS, $recorded['frontend'] ?? 'blade')
                 : $recorded['frontend'] ?? 'blade');
 
-            $webUrls = $this->option('web-url') ?: $this->recordedWebUrls($frontend, $recorded['web_urls'] ?? [], $interactive);
+            $webUrls = self::commaList(implode(',', (array) $this->option('web-url')))
+                ?: $this->recordedWebUrls($frontend, $recorded['web_urls'] ?? [], $interactive);
 
             return GovernanceAnswers::make(self::commaList($agents), $frontend, $webUrls, $gitHooks);
         } catch (InvalidArgumentException $refused) {

@@ -50,3 +50,13 @@ it('treats scalar json as corrupt', function () {
     expect($manifest->owns('a.md'))->toBeFalse()
         ->and($manifest->recovered())->toBe('.ai/manifest.json.bak');
 });
+
+it('lists and forgets owned paths', function () {
+    $manifest = new Manifest(new Filesystem, $this->root);
+    $manifest->record('b.md', 'two');
+    $manifest->record('a.md', 'one');
+    $manifest->forget('b.md');
+    $manifest->save();
+
+    expect((new Manifest(new Filesystem, $this->root))->paths())->toBe(['a.md']);
+});

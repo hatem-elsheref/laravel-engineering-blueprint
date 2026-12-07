@@ -201,6 +201,8 @@ it('refuses bad answers before writing anything', function (array $options, stri
     'agent' => [['--agents' => 'claude,vim'], 'Unknown agent "vim"'],
     'frontend' => [['--frontend' => 'spa'], 'Unknown frontend "spa"'],
     'http url' => [['--frontend' => 'api', '--web-url' => ['http://app.example.com']], '"http://app.example.com" is not a valid URL'],
+    'wildcard url' => [['--frontend' => 'api', '--web-url' => ['https://*.example.com']], '"https://*.example.com" is not a valid URL'],
+    'comma with a bad part' => [['--frontend' => 'api', '--web-url' => ['https://a.com,ftp://b.com']], '"ftp://b.com" is not a valid URL'],
 ]);
 
 it('uses the recorded answers on a non-interactive re-run', function () {
@@ -267,4 +269,82 @@ it('points git at the hooks in a git repository and keeps a hooks path already s
         ->expectsOutputToContain('edit by hand: git config core.hooksPath is .husky; run .githooks/commit-msg from it')
         ->assertExitCode(0);
     expect($git('config', '--get', 'core.hooksPath'))->toBe('.husky');
+});
+
+it('removes the guide and adapter files an earlier answer wrote', function () {
+    governanceInstall(['--frontend' => 'api', '--agents' => 'claude,cursor'])->assertExitCode(0);
+
+    governanceInstall(['--frontend' => 'blade', '--agents' => 'claude'])
+        ->expectsOutputToContain('removed .ai/guide/api.md')
+        ->expectsOutputToContain('removed .cursor/rules/laravel-standard.mdc')
+        ->assertExitCode(0);
+
+    expect(file_exists(base_path('.ai/guide/api.md')))->toBeFalse()
+        ->and(file_exists(base_path('.cursor/rules')))->toBeFalse()
+        ->and(base_path('.ai/guide/views.md'))->toBeFile()
+        ->and(base_path('.cursor/hooks.json'))->toBeFile();
+});
+
+it('keeps an edited file that an earlier answer wrote', function () {
+    governanceInstall(['--frontend' => 'api'])->assertExitCode(0);
+    file_put_contents(base_path('.ai/guide/api.md'), "mine\n");
+    file_put_contents(base_path('.ai/guide/notes.md'), "not ours\n");
+
+    governanceInstall(['--frontend' => 'blade'])
+        ->expectsOutputToContain('edit by hand: .ai/guide/api.md (no longer used)')
+        ->assertExitCode(0);
+
+    expect(file_get_contents(base_path('.ai/guide/api.md')))->toBe("mine\n")
+        ->and(file_get_contents(base_path('.ai/guide/notes.md')))->toBe("not ours\n");
+});
+
+it('splits comma-separated web urls into origins', function () {
+    File::delete(config_path('cors.php'));
+
+    governanceInstall(['--frontend' => 'api', '--web-url' => ['https://a.com,https://b.com']])->assertExitCode(0);
+
+    expect(file_get_contents(base_path('.env.example')))->toContain("CORS_ALLOWED_ORIGINS=https://a.com,https://b.com\n");
+});
+
+it('leaves foreign files the installer cannot merge to the developer', function () {
+    $composer = json_decode(file_get_contents(base_path('composer.json')), true);
+    $composer['scripts']['check'] = 'phpunit';
+    file_put_contents(base_path('composer.json'), json_encode($composer, JSON_PRETTY_PRINT)."\n");
+    file_put_contents(base_path('.env'), "CORS_ALLOWED_ORIGINS=https://old.example.com\n");
+    $laravelCors = file_get_contents(config_path('cors.php'));
+
+    governanceInstall(['--frontend' => 'api', '--web-url' => ['https://app.example.com']])
+        ->expectsOutputToContain('edit by hand: composer.json scripts.check')
+        ->expectsOutputToContain('edit by hand: .env CORS_ALLOWED_ORIGINS (have https://old.example.com, answered https://app.example.com)')
+        ->expectsOutputToContain('edit by hand: config/cors.php (paths api/*, sanctum/csrf-cookie; origins from CORS_ALLOWED_ORIGINS; supports_credentials false)')
+        ->assertExitCode(0);
+
+    expect(json_decode(file_get_contents(base_path('composer.json')), true)['scripts']['check'])->toBe('phpunit')
+        ->and(file_get_contents(base_path('.env')))->toBe("CORS_ALLOWED_ORIGINS=https://old.example.com\n")
+        ->and(file_get_contents(config_path('cors.php')))->toBe($laravelCors);
+});
+
+it('merges our hooks into a foreign cursor hooks file', function () {
+    File::ensureDirectoryExists(base_path('.cursor'));
+    file_put_contents(base_path('.cursor/hooks.json'), json_encode(['version' => 1, 'hooks' => [
+        'stop' => [['command' => 'npm run lint']],
+    ]], JSON_PRETTY_PRINT)."\n");
+
+    governanceInstall()->expectsOutputToContain('added hooks to .cursor/hooks.json')->assertExitCode(0);
+
+    $hooks = json_decode(file_get_contents(base_path('.cursor/hooks.json')), true)['hooks'];
+
+    expect(array_column($hooks['stop'], 'command'))->toBe(['npm run lint', 'php artisan engineering:hook stop --agent=cursor'])
+        ->and(array_column($hooks['afterFileEdit'], 'command'))->toBe(['php artisan engineering:hook format --agent=cursor']);
+});
+
+it('leaves a commit-msg hook it did not write alone, mode included', function () {
+    File::ensureDirectoryExists(base_path('.githooks'));
+    file_put_contents(base_path('.githooks/commit-msg'), "#!/bin/sh\nexit 0\n");
+    chmod(base_path('.githooks/commit-msg'), 0644);
+
+    governanceInstall()->expectsOutputToContain('exists (not ours): .githooks/commit-msg')->assertExitCode(0);
+
+    clearstatcache();
+    expect(fileperms(base_path('.githooks/commit-msg')) & 0777)->toBe(0644);
 });

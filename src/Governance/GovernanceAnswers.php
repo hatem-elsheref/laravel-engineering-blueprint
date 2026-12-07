@@ -10,6 +10,10 @@ final class GovernanceAnswers
 {
     public const FRONTENDS = ['blade', 'api'];
 
+    private const HOST = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/';
+
+    private const SECOND_LEVEL = '/^(co|com|net|org|gov|ac|edu)$/';
+
     /**
      * @param  list<Agent>  $agents
      * @param  list<string>  $webUrls
@@ -27,6 +31,7 @@ final class GovernanceAnswers
      */
     public static function make(array $agents, string $frontend, array $webUrls, bool $gitHooks): self
     {
+        $frontend = strtolower($frontend);
         $chosen = [];
 
         foreach ($agents as $name) {
@@ -47,7 +52,7 @@ final class GovernanceAnswers
             throw new InvalidArgumentException('--web-url needs --frontend=api.');
         }
 
-        $webUrls = array_values(array_unique(array_map(fn (string $url): string => rtrim($url, '/'), $webUrls)));
+        $webUrls = array_values(array_unique(array_map(fn (string $url): string => self::origin($url), $webUrls)));
 
         foreach ($webUrls as $url) {
             self::host($url);
@@ -73,11 +78,7 @@ final class GovernanceAnswers
 
     public function corsOrigins(): string
     {
-        return implode(',', array_map(function (string $url): string {
-            $parts = parse_url($url);
-
-            return $parts['scheme'].'://'.strtolower($parts['host']).(isset($parts['port']) ? ':'.$parts['port'] : '');
-        }, $this->webUrls));
+        return implode(',', $this->webUrls);
     }
 
     /** @return list<string> */
@@ -95,26 +96,44 @@ final class GovernanceAnswers
     {
         $parts = parse_url($url);
         $host = strtolower((string) ($parts['host'] ?? ''));
-        $scheme = $parts['scheme'] ?? '';
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         $local = $host === 'localhost' || str_ends_with($host, '.test');
+        $valid = preg_match(self::HOST, $host) === 1 && ($scheme === 'https' || ($scheme === 'http' && $local));
 
-        if ($host === '' || ! ($scheme === 'https' || ($scheme === 'http' && $local))) {
+        if (! $valid) {
             throw new InvalidArgumentException("\"{$url}\" is not a valid URL. Use an absolute https:// URL (http:// only for localhost and *.test).");
         }
 
         return explode('.', $host);
     }
 
+    /** The URL as a CORS origin: lowercased scheme://host[:port], with no path. */
+    private static function origin(string $url): string
+    {
+        $parts = parse_url(trim($url));
+
+        if (! is_array($parts)) {
+            return $url;
+        }
+
+        return strtolower(($parts['scheme'] ?? '').'://'.($parts['host'] ?? '')).(isset($parts['port']) ? ':'.$parts['port'] : '');
+    }
+
     /**
+     * Two hosts share a root domain when their last two labels match, or three under a public suffix
+     * like co.uk. An IP address only shares with itself.
+     *
      * @param  list<string>  $a
      * @param  list<string>  $b
      */
     private static function shareRoot(array $a, array $b): bool
     {
-        if ($a === ['localhost'] && $b === ['localhost']) {
-            return true;
+        if ($a === $b || filter_var(implode('.', $a), FILTER_VALIDATE_IP) || filter_var(implode('.', $b), FILTER_VALIDATE_IP)) {
+            return $a === $b;
         }
 
-        return count($a) >= 2 && count($b) >= 2 && array_slice($a, -2) === array_slice($b, -2);
+        $labels = count($a) >= 2 && strlen(end($a)) === 2 && preg_match(self::SECOND_LEVEL, $a[count($a) - 2]) === 1 ? 3 : 2;
+
+        return count($a) >= $labels && count($b) >= $labels && array_slice($a, -$labels) === array_slice($b, -$labels);
     }
 }

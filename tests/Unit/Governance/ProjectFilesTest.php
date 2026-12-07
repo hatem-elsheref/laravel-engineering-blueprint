@@ -1,5 +1,6 @@
 <?php
 
+use Best\Blueprint\Governance\Manifest;
 use Best\Blueprint\Governance\ProjectFiles;
 use Illuminate\Filesystem\Filesystem;
 
@@ -116,4 +117,43 @@ it('keeps the mode of an updated file and creates new files without the execute 
     expect(fileperms($this->root.'/a.md') & 0777)->toBe(0644)
         ->and(fileperms($this->root.'/b.md') & 0777)->toBe(0666 & ~umask())
         ->and(fileperms($this->root.'/.ai/manifest.json') & 0111)->toBe(0);
+});
+
+it('prunes owned files under the prefixes that this run did not select', function () {
+    $first = projectFiles($this->root);
+    $first->put('.ai/guide/api.md', 'api');
+    $first->put('.ai/guide/views.md', 'views');
+    $first->put('.ai/guide/optional/modules.md', 'modules');
+    $first->put('.ai/skills/build.md', 'skill');
+    $first->put('.ai/guide/gone.md', 'gone');
+    unlink($this->root.'/.ai/guide/gone.md');
+    file_put_contents($this->root.'/.ai/guide/mine.md', 'not ours');
+
+    $second = projectFiles($this->root);
+    $second->put('.ai/guide/views.md', 'views');
+
+    expect($second->prune(['.ai/guide/']))->toBe(['removed .ai/guide/api.md', 'removed .ai/guide/optional/modules.md'])
+        ->and(file_exists($this->root.'/.ai/guide/api.md'))->toBeFalse()
+        ->and(is_dir($this->root.'/.ai/guide/optional'))->toBeFalse()
+        ->and(file_get_contents($this->root.'/.ai/guide/mine.md'))->toBe('not ours')
+        ->and(file_get_contents($this->root.'/.ai/skills/build.md'))->toBe('skill')
+        ->and((new Manifest(new Filesystem, $this->root))->paths())->toBe(['.ai/guide/views.md', '.ai/skills/build.md']);
+});
+
+it('keeps an edited file that is no longer used', function () {
+    projectFiles($this->root)->put('.ai/guide/api.md', 'api');
+    file_put_contents($this->root.'/.ai/guide/api.md', 'mine');
+
+    expect(projectFiles($this->root)->prune(['.ai/guide/']))->toBe(['edit by hand: .ai/guide/api.md (no longer used)'])
+        ->and(file_get_contents($this->root.'/.ai/guide/api.md'))->toBe('mine');
+});
+
+it('never prunes a file this run selected, even when it kept the edit', function () {
+    projectFiles($this->root)->put('.ai/guide/api.md', 'api');
+    file_put_contents($this->root.'/.ai/guide/api.md', 'mine');
+
+    $files = projectFiles($this->root);
+
+    expect($files->put('.ai/guide/api.md', 'new'))->toBe('kept (edited): .ai/guide/api.md')
+        ->and($files->prune(['.ai/guide/']))->toBe([]);
 });

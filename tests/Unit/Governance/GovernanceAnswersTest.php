@@ -21,7 +21,16 @@ it('refuses what it does not know', function (array $agents, string $frontend, a
     'web url on blade' => [['claude'], 'blade', ['https://app.example.com'], '--web-url needs --frontend=api.'],
     'plain http' => [['claude'], 'api', ['http://app.example.com'], '"http://app.example.com" is not a valid URL'],
     'no host' => [['claude'], 'api', ['https://'], 'is not a valid URL'],
+    'wildcard' => [['claude'], 'api', ['https://*.example.com'], '"https://*.example.com" is not a valid URL'],
+    'comma inside' => [['claude'], 'api', ['https://a.com,b'], 'is not a valid URL'],
 ]);
+
+it('reads the scheme and frontend in any case', function () {
+    $answers = GovernanceAnswers::make(['claude'], 'API', ['HTTPS://App.Example.com'], false);
+
+    expect($answers->frontend)->toBe('api')
+        ->and($answers->corsOrigins())->toBe('https://app.example.com');
+});
 
 it('allows http only for localhost and .test', function () {
     $answers = GovernanceAnswers::make(['claude'], 'api', ['http://localhost:3000/', 'http://shop.test'], false);
@@ -40,6 +49,11 @@ it('sends credentials only when every web host shares the app root domain', func
     'shared tld only' => ['https://api.example.com', ['https://example.org'], false],
     'localhost' => ['http://localhost', ['http://localhost:5173'], true],
     'no web' => ['https://api.example.com', [], false],
+    'public suffix' => ['https://shop.co.uk', ['https://evil.co.uk'], false],
+    'under a public suffix' => ['https://api.shop.co.uk', ['https://app.shop.co.uk'], true],
+    'same ip' => ['https://10.0.0.5', ['https://10.0.0.5:8443'], true],
+    'other ip' => ['https://10.0.0.5', ['https://20.0.0.5'], false],
+    'scheme differs' => ['http://example.test', ['https://app.example.test'], true],
 ]);
 
 it('maps each agent to its adapter files', function () {

@@ -26,6 +26,19 @@ final class GovernanceSetup
         return ! $installed('larastan/larastan') || ! $installed('pestphp/pest');
     }
 
+    /**
+     * Where a file from an earlier answer may be left behind. Never config/cors.php (removing it widens CORS)
+     * or the commit-msg hook.
+     *
+     * @return list<string>
+     */
+    private static function prunable(): array
+    {
+        $adapters = array_merge(...array_map(fn (Agent $agent): array => array_keys($agent->adapters()), Agent::cases()));
+
+        return ['.ai/guide/', '.claude/skills/', ...$adapters];
+    }
+
     /** @return list<string> */
     public function run(GovernanceAnswers $answers, Profile $profile, bool $force, bool $permissions = false): array
     {
@@ -42,6 +55,7 @@ final class GovernanceSetup
             ...$answers->webUrls === [] ? [] : (new CorsSetup($this->files, $root, $project))->run($answers),
             ...$answers->gitHooks ? GitHooks::install($project, $root) : [],
             ...OldKit::report($root),
+            ...$project->prune(self::prunable()),
         ];
 
         RecordedAnswers::save($this->files, $root, $answers);

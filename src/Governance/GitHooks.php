@@ -13,9 +13,10 @@ final class GitHooks
     /** @return list<string> */
     public static function install(ProjectFiles $project, string $root): array
     {
-        $line = $project->put(self::PATH.'/commit-msg', KitTemplate::source('checks/commit-msg'));
+        $hook = KitTemplate::source('checks/commit-msg');
+        $line = $project->put(self::PATH.'/commit-msg', $hook);
 
-        if (! str_starts_with($line, 'exists (not ours)') && ! str_starts_with($line, 'kept (edited)')) {
+        if (file_get_contents($root.'/'.self::PATH.'/commit-msg') === $hook) {
             chmod($root.'/'.self::PATH.'/commit-msg', 0755);
         }
 
@@ -23,7 +24,7 @@ final class GitHooks
             return [$line, 'Not a git repository: run git config core.hooksPath .githooks after git init.'];
         }
 
-        $current = trim(Process::path($root)->run(['git', 'config', '--get', 'core.hooksPath'])->output());
+        $current = trim(Process::path($root)->run(['git', 'config', '--local', '--get', 'core.hooksPath'])->output());
 
         if ($current === self::PATH) {
             return [$line];
