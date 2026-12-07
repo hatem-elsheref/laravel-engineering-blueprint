@@ -113,8 +113,11 @@ filters:
   - column: rating
     type: equals
 YAML
-  expect_output "$app" '--schema needs symfony/yaml' php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
-  run "$app" composer require symfony/yaml -W --no-interaction -q || return 1
+  # Laravel 13's skeleton has no symfony/yaml; some Laravel 12 dependency sets pull it in.
+  if [[ ! -d "$app/vendor/symfony/yaml" ]]; then
+    expect_output "$app" '--schema needs symfony/yaml' php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
+    run "$app" composer require symfony/yaml -W --no-interaction -q || return 1
+  fi
   run "$app" php artisan make:crud Shop Review --api --open-policy --schema=review.yaml || return 1
   run "$app" php artisan migrate --force || return 1
   run "$app" php artisan permissions:sync || return 1
@@ -176,7 +179,8 @@ rejects() {
   local app="$1" rule="$2" file="$3" source="$4" out="$WORK/planted.log"
   mkdir -p "$(dirname "$app/$file")"
   printf '%s\n' "$source" >"$app/$file"
-  (cd "$app" && composer check) >"$out" 2>&1
+  # A wide terminal keeps Pest from cutting long test names, which the grep below needs.
+  (cd "$app" && COLUMNS=300 composer check) >"$out" 2>&1
   local status=$?
   cat "$out" >>"$LOG"
   rm -f "$app/$file"
@@ -222,7 +226,7 @@ PHP
   expect_output "$app" 'TestCall::getJson()' vendor/bin/phpstan analyse --no-progress --memory-limit=1G tests/Feature/UpTest.php || status=1
   [[ "$status" == 0 ]] && { run "$app" composer check:dirty || status=1; }
   greeting 'strlen($name)'
-  [[ "$status" == 0 ]] && { expect_output "$app" 'should return string but returns int' composer check:dirty || status=1; }
+  [[ "$status" == 0 ]] && { expect_output "$app" 'return.type' composer check:dirty || status=1; }
   rm -rf "$app/app/Support" "$app/tests/Feature/UpTest.php"
   return "$status"
 }

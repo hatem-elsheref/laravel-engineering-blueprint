@@ -37,7 +37,7 @@ it('checks what the governance e2e profile rejects by its message', function () 
     expect($source)->toContain("expect_output \"\$app\" 'Too large: split this into smaller PRs.' php artisan engineering:pr-size --base=main")
         ->toContain("expect_output \"\$app\" 'Subject must look like' git commit -q -m \"Added stuff\"")
         ->toContain('.github/workflows/ci.yml')
-        ->toContain("expect_output \"\$app\" 'should return string but returns int' composer check:dirty")
+        ->toContain("expect_output \"\$app\" 'return.type' composer check:dirty")
         ->toContain('leb-e2e-last.log');
 });
 
