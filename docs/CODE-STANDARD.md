@@ -4,7 +4,7 @@ Status: approved (2026-12-07). Part of [Phase 0](./PHASE-0.md); what gets instal
 
 This is the standard every agent and developer follows in a Laravel 12/13 project that installs the package. The installed guide is cut from it: each `##` section becomes the file named in its heading under `.ai/guide/`. Sections marked optional are written only when that capability is installed.
 
-The bar: code that reads like the Laravel core team wrote it. Organized, fast, secure, easy to test, clear to a junior developer, nothing extra. Where a rule is enforced by a check, the section ends with a `Checked by` line.
+Where a check enforces a rule, the section ends with a `Checked by` line.
 
 ---
 
@@ -56,7 +56,7 @@ Optional helpers: when the project uses the package generators (`make:action`, `
 - Variables say what they hold: `$trip`, `$trips`, `$pickupAt`, `$availableDrivers`. Singular for one, plural for many.
 - Never use generic or vague names: `$data`, `$result`, `$item`, `$info`, `$obj`, `$tmp`, `$q`.
 - Never use type suffixes in names: `$tripCollection`, `$driverArray`, `$bookingModel`.
-- Never call a class `Helper`, `Manager`, `Util`, `Handler` or `Processor`. Name the work it does.
+- Never call a class `Helper`, `Manager`, `Util` or `Processor`. Name the work it does.
 - Tables are plural snake case (`trips`, `driver_documents`). A pivot joins the two singular names alphabetically (`driver_vehicle`).
 - Foreign keys are `<model>_id`. Booleans are `is_*` or `has_*`. Moments are `*_at` (`pickup_at`, `cancelled_at`).
 - Money columns are `*_amount` (integer minor units) next to a `currency` column.
@@ -66,10 +66,10 @@ Optional helpers: when the project uses the package generators (`make:action`, `
 
 ```php
 // ✅
-$availableDrivers = $zone->drivers()->available()->get();
+$cancelledTrips = $driver->trips()->cancelled()->paginate();
 
 // ❌
-$data = $zone->drivers()->where('status', 'available')->get();
+$data = $driver->trips()->where('status', 'cancelled')->paginate();
 ```
 
 ---
@@ -79,7 +79,7 @@ $data = $zone->drivers()->where('status', 'available')->get();
 - Register only the routes the feature uses: `Route::apiResource('trips', TripController::class)->only(['index', 'show', 'store']);`.
 - Web routes do the same with `Route::resource(...)->only([...])` or `->except([...])`. A controller has no method that no route calls.
 - A change that is not create, update or delete gets its own route and invokable controller: `Route::post('trips/{trip}/cancel', CancelTripController::class)->name('trips.cancel');`.
-- Nested resources use `->scoped()`, so a booking that belongs to another trip is a 404: `Route::apiResource('trips.bookings', TripBookingController::class)->scoped()->only(['index', 'store']);`.
+- Nested resources use `->scoped()`, so a booking that belongs to another trip is a 404: `Route::apiResource('trips.bookings', TripBookingController::class)->scoped()->only(['index', 'store', 'show']);`.
 - Use route model binding. Never take an `$id` and call `find()`.
 - Group shared middleware, prefixes and names with `Route::middleware([...])->prefix(...)->name(...)->group(...)`.
 - Authentication middleware sits on the route group, not in each controller.
@@ -127,8 +127,8 @@ Checked by: arch test (controllers do not use `DB`, the Eloquent builder or the 
 - Error messages and attribute names come from lang files.
 - Every model a user can reach has a Policy (`TripPolicy`), found by Laravel's naming convention.
 - Deny by default: a policy method returns `true` only when a rule grants access. A missing method denies.
-- A Form Request's `authorize()` asks the policy: `return $this->user()->can('update', $this->route('trip'));`.
-- A record the user may not see is a 404, not a 403: `Response::denyAsNotFound()` in the policy, or a Query scoped to the user.
+- A Form Request's `authorize()` asks the policy with `return Gate::inspect('update', $this->route('trip'));`. Returning the policy's `Response` keeps a `denyAsNotFound()` a 404; `$this->user()->can(...)` returns a bool, which always becomes a 403.
+- A record the user may not see is a 404, not a 403: `Response::denyAsNotFound()` in the policy (reached through `Gate::inspect()` or `Gate::authorize()`), or a Query scoped to the user.
 - Lists are scoped in the Query (`->whereBelongsTo($user)`). Never filter by owner in PHP after loading.
 - Role checks live in policies. No `$user->role === 'admin'` in controllers, Actions or views.
 - `Gate::before` only grants a super-admin and returns `null` for everyone else.
@@ -160,6 +160,7 @@ Queries:
 - Select only the columns you need on wide or large tables, and keep the keys relations need (`id`, `driver_id`).
 - No queries in loops. Load once (`with`, `whereIn`), write once (`insert`, `upsert`, `update` on a query).
 - Paginate every list: `paginate()`, or `cursorPaginate()` for large tables and infinite scroll. Never `get()` or `all()` on a table that grows.
+- `cursorPaginate()` orders by a unique column: add `id` as the last sort.
 - Batch work uses `chunkById()` or `lazyById()`. Never `all()`, and never `chunk()` while updating the rows being read.
 - Check presence with `exists()`, not `count() > 0`.
 - Change counters with `increment()` and `decrement()`, never read-then-save.
@@ -179,8 +180,8 @@ Models:
 
 Migrations:
 
-- Index every column used in `where`, `orderBy` or a join.
-- Every foreign key has an index. `foreignIdFor(Driver::class)->constrained()` gets one on MySQL. Add `->index()` on PostgreSQL and SQLite.
+- Every `where`, `orderBy` and join column is covered by an index (a composite index counts). Skip low-cardinality flags such as `is_active` on their own.
+- Every foreign key gets `->index()` (`foreignIdFor(Driver::class)->index()->constrained()`), unless a composite index already starts with that column. Not every database indexes foreign keys by itself.
 - Composite indexes follow the query: equality columns first, the sort column last (`$table->index(['driver_id', 'status', 'pickup_at'])`).
 - Business uniqueness is a unique index (one booking per seat per trip). The database is the last guard against duplicates.
 - Choose `cascadeOnDelete()`, `nullOnDelete()` or `restrictOnDelete()` on purpose for every foreign key.
@@ -194,6 +195,7 @@ $trips = Trip::query()
     ->with('driver:id,name')
     ->withCount('bookings')
     ->latest('pickup_at')
+    ->latest('id')
     ->cursorPaginate(20);
 
 // ❌
@@ -213,6 +215,7 @@ Checked by: strict models. Outside production, lazy loading, filling an attribut
 
 - A request does only what its response needs. Slow or external work goes to a queued Job: mail, SMS, push, payments, maps, PDFs, exports.
 - Jobs implement `ShouldQueue` and are `final`. Set `$tries`, `backoff()` and `$timeout`.
+- Mailables implement `ShouldQueue`, so sending mail never blocks a request.
 - Add `ShouldBeUnique` with `uniqueId()` when a duplicate run hurts, like charging a booking twice.
 - A job is safe to run twice: it checks the current state before acting.
 - Pass models or IDs to a job, not large arrays. `SerializesModels` stores the key and loads the model fresh.
@@ -224,7 +227,8 @@ Checked by: strict models. Outside production, lazy loading, filling an attribut
 - The Action that changes cached data forgets its key. A cache with no invalidation path is a bug.
 - Never store per-user data under a key shared by all users.
 - Use an atomic lock for work only one process may do: `Cache::lock("trips.{$trip->id}.assign", 10)`.
-- Every HTTP call to another service has a timeout and a retry: `Http::timeout(5)->retry(3, 200)->throw()`.
+- Every HTTP call to another service sets a timeout and throws on failure: `Http::timeout(5)->get($url)->throw()`.
+- Retry only idempotent calls: a GET, or a write sent with the provider's idempotency key (`->retry(3, 200)`). Inside a Job, let `$tries` retry instead.
 - Schedule recurring work in `routes/console.php` with `->withoutOverlapping()` and `->onOneServer()`.
 - Deploy with `php artisan optimize`. `env()` outside `config/` returns `null` once config is cached.
 - Measure before optimizing (Laravel Pulse, the slow query log). Fix the query or index before adding a cache.
@@ -236,6 +240,8 @@ final class ChargeBooking implements ShouldQueue, ShouldBeUnique
     use Queueable;
 
     public int $tries = 3;
+
+    public int $timeout = 30;
 
     public function __construct(public Booking $booking) {}
 
@@ -258,6 +264,11 @@ final class ChargeBooking implements ShouldQueue, ShouldBeUnique
 
         $gateway->charge($this->booking);
     }
+
+    public function failed(Throwable $exception): void
+    {
+        $this->booking->user->notify(new PaymentFailed($this->booking));
+    }
 }
 
 // ❌ inside a controller
@@ -279,7 +290,7 @@ Checked by: arch test (Jobs implement `ShouldQueue`; Actions and Jobs are `final
   - 200 for a read or update;
   - 201 for a create (automatic when the resource wraps a model created in this request);
   - 204 for a delete (`response()->noContent()`);
-  - 401 for a guest, 403 for a denied action, 404 for a missing or hidden record;
+  - 401 for a guest (web routes redirect to login instead), 403 for a denied action, 404 for a missing or hidden record;
   - 409 when the current state forbids the change (the trip has already started);
   - 422 for invalid input (automatic from the Form Request);
   - 429 when rate limited.
@@ -359,22 +370,22 @@ public function toArray(Request $request): array
 - Run `composer audit` in CI and update packages with known vulnerabilities.
 
 ```php
-// ✅ in BookTrip::handle(Trip $trip, User $user, array $attributes)
-$booking = $user->bookings()->make($attributes);
-$booking->trip()->associate($trip);
-$booking->price_amount = $trip->fareFor($booking->seats);
-$booking->save();
+// ✅ in AddDriverDocument::handle(Driver $driver, array $attributes)
+$document = $driver->documents()->create($attributes);
 
 // ❌
-$booking = Booking::create($request->all());
+$document = DriverDocument::create($request->all());
 ```
 
 ```php
 // ✅ the Form Request has 'sort' => ['nullable', Rule::in(['pickup_at', 'price_amount'])]
-$query->orderBy($request->validated('sort', 'pickup_at'));
+$trips = $listTrips->handle($request->user(), $request->validated('sort', 'pickup_at'));
+
+// in ListTrips::handle(User $user, string $sort)
+return $user->trips()->orderBy($sort)->latest('id')->cursorPaginate(20);
 
 // ❌
-$query->orderByRaw($request->input('sort'));
+$trips = Trip::query()->orderByRaw($request->input('sort'))->get();
 ```
 
 Checked by: arch test (no `Model::unguard()`; Pest `security` preset).
@@ -387,7 +398,7 @@ Checked by: arch test (no `Model::unguard()`; Pest `security` preset).
 - Every endpoint has tests for:
   - success, asserting the response and the database;
   - validation, with a dataset of bad inputs and `assertJsonValidationErrors()`;
-  - authorization: 401 for a guest, 403 or 404 for a user without access;
+  - authorization: 401 (API) or a redirect to login (web) for a guest, 403 or 404 for a user without access;
   - not found: 404 for a missing record.
 - Every list endpoint has an N+1 guard. Create at least two records with their relations and call it. Strict mode throws on lazy loading, but only when a query returned more than one model.
 - Test an Action directly when it holds rules worth testing apart from HTTP (fares, cancellation windows).
@@ -441,7 +452,7 @@ Code must not look AI-written:
 - No comments that restate the code. A comment says why, when the code cannot.
 - No docblocks that repeat the signature. A docblock adds only what types cannot say: generics and array shapes for Larastan (`@return list<int>`).
 - No generic names: `$data`, `$result`, `Helper`, `Manager`, `Util`.
-- No layer, interface or class without a second user.
+- No interface, base class, trait or wrapper without a second user.
 - No defensive checks for cases that cannot happen. Trust types, validation and the database constraints.
 - No emojis in code, comments, messages, commits or docs.
 - No commented-out code and no `TODO` without an issue link.
@@ -505,12 +516,14 @@ Checked by: Pint (`laravel` preset), Larastan level 6, arch test (no `dd`, `dump
 - Write messages the way an engineer would: plain, specific and short. No "This commit...", no "enhance", "comprehensive" or "robust".
 
 ```text
-✅ fix(bookings): release the seat when the payment fails
+✅
+fix(bookings): release the seat when the payment fails
 
-   The seat stayed held for 15 minutes, so a full trip refused
-   new bookings while the card was declined.
+The seat stayed held for 15 minutes, so a full trip refused
+new bookings while the card was declined.
 
-❌ Updated BookingController.php to enhance the booking functionality.
+❌
+Updated BookingController.php to enhance the booking functionality.
 ```
 
 Checked by: `commit-msg` hook, `engineering:pr-size` in CI.

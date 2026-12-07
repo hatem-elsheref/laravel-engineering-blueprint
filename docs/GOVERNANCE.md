@@ -103,7 +103,12 @@ Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.curs
 
 `tests/Arch/StandardTest.php`:
 
-- uses Pest's `laravel` and `security` presets;
+- uses Pest's `laravel` and `security` presets. Among other rules, the `laravel` preset requires:
+  - Mailables in `App\Mail` and Jobs in `App\Jobs` to implement `ShouldQueue`;
+  - controllers to have no public methods besides `__construct`, `__invoke`, `index`, `show`, `create`, `store`, `edit`, `update`, `destroy` and `middleware`;
+  - classes in `App\Http\Requests` to end in `Request` and have `rules()`, controllers to end in `Controller`, policies in `Policy`;
+  - `App\Http` classes to be used only in `App\Http` and `App\Providers`, so Actions and Queries never take a Form Request;
+  - no `dd`, `ddd`, `dump`, `env`, `exit` or `ray` in `App`;
 - forbids `dd`, `dump`, `ray` and `var_dump`, and `env()` outside `config/`;
 - stops controllers in `App\Http\Controllers` and in every `App\Modules\<Name>\Controllers` from depending on `Illuminate\Support\Facades\DB`, `Illuminate\Database\Eloquent\Builder` and `Illuminate\Database\Query\Builder`;
 - requires classes in `App\Http\Requests` and module `Requests` to extend `FormRequest`;
