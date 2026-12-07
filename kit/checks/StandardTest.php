@@ -62,7 +62,7 @@ arch('jobs are final and queued')
     ->toImplement(ShouldQueue::class);
 
 test('models stay guarded', function () use ($appPath) {
-    $unguarded = Finder::create()->files()->in($appPath)->name('*.php')->contains('/\bunguard(ed)?\s*\(/');
+    $unguarded = Finder::create()->files()->in($appPath)->name('*.php')->contains('/\bunguard(ed)?\s*\(|\$guarded\s*=\s*\[\s*\]/');
 
     expect(array_keys(iterator_to_array($unguarded)))->toBe([]);
 });

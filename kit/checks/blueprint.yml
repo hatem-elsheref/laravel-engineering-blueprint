@@ -13,6 +13,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       # pr-size compares against the base branch, so it needs the full history.
       - uses: actions/checkout@v4
@@ -33,9 +34,9 @@ jobs:
           key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
           restore-keys: composer-${{ runner.os }}-
 
-      - run: composer install --no-interaction --prefer-dist --no-progress
-
       - run: cp .env.example .env
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
 
       - run: php artisan key:generate
 

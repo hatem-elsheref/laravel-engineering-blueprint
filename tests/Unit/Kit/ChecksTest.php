@@ -20,13 +20,14 @@ it('runs the checks and the PR size on every pull request', function () {
 
     expect($workflow['on'])->toHaveKey('pull_request')
         ->and($workflow['permissions'])->toBe(['contents' => 'read'])
+        ->and($workflow['jobs']['check']['timeout-minutes'])->toBe(20)
         ->and($workflow['concurrency']['group'])->toContain('${{ github.workflow }}')
         ->and($steps[0])->toBe(['uses' => 'actions/checkout@v4', 'with' => ['fetch-depth' => 0]])
         ->and(array_column($steps, 'uses'))->toContain('shivammathur/setup-php@v2')
         ->and(workflowRuns($workflow))->toBe([
             'echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"',
-            'composer install --no-interaction --prefer-dist --no-progress',
             'cp .env.example .env',
+            'composer install --no-interaction --prefer-dist --no-progress',
             'php artisan key:generate',
             'composer check',
             'php artisan engineering:pr-size --base="origin/$BASE_REF"',
