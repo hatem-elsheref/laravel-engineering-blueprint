@@ -99,6 +99,7 @@ Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.curs
 | Larastan level 6 | Type errors, undefined methods | `composer check`, CI |
 | Pint | Style | `composer check`, CI; the agent hook formats each edited file |
 | `engineering:pr-size --base=<ref>` | More than 300 counted lines or 10 counted files against the base; prints the count, the limit and the counted files | CI; `build-feature` before each commit |
+| `engineering:check [--dirty]` | Pint, Larastan and Pest on the changed files (`--dirty`), or `composer check` | Agent Stop hook (`--dirty`) |
 | `commit-msg` hook | Message format | git |
 
 `tests/Arch/StandardTest.php`:
@@ -125,6 +126,13 @@ Composer scripts:
 | `check:dirty` | `php artisan engineering:check --dirty`: Pint and Larastan on the changed PHP files, then `pest --dirty`, within 120 s |
 | `pr-size` | `php artisan engineering:pr-size` |
 
+`engineering:check`:
+
+- `--dirty` runs `vendor/bin/pint --test --dirty`, then `vendor/bin/phpstan analyse --no-progress <changed .php files>`, then `vendor/bin/pest --dirty`. Larastan is skipped when no PHP file changed.
+- Changed files come from `git status --porcelain -z`, untracked files included. A renamed file is checked under its new path. Deleted files are never passed on. Paths are relative to the app, so an app inside a larger repository works.
+- Without `--dirty` it runs `composer check`.
+- It stops at the first failing step and exits with that step's code. The whole command has 120 s; running out prints `Check timed out after 120 s.` and exits 1. A `git` failure prints `git failed: <message>` and exits 1.
+
 `composer check` on an empty app finishes in under 30 s.
 
 ## 5. Strict runtime
@@ -147,10 +155,12 @@ Claude Code (`.claude/settings.json`):
 - `PostToolUse` with matcher `Edit|Write|MultiEdit` runs `php artisan engineering:hook format`. It formats the edited file with Pint when it is a `*.php` file inside the project, and always exits 0.
 - `Stop` runs `php artisan engineering:hook stop`:
   - With no PHP changes in `git status --porcelain`, the stop is allowed.
-  - Otherwise it runs `composer check:dirty`. When that fails, the stop is blocked (exit 2) with the last 60 lines of output and `Fix these, then finish.`
+  - Otherwise it runs `engineering:check --dirty` (what `composer check:dirty` runs). When that fails, the stop is blocked (exit 2) with the last 60 lines of output and `Fix these, then finish.` on stderr.
   - After 3 blocked stops in a row, the next stop is let through and the counter in `.ai/.stop-blocks` resets. The agent must then report the failure. A passing check also resets the counter.
+  - Claude sends `stop_hook_active: false` when a new stop chain starts. The counter is reset first, so blocks from an earlier chain never count.
+  - When `git` itself fails, the stop is allowed.
 
-Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking.
+Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking, and with `{}` when the stop is allowed. It always exits 0. The same counter lets the 4th failing stop in a row through. The format hook reads `file_path` with `--agent=cursor`, and `tool_input.file_path` for Claude. Pint gets the real path only when it is a `*.php` file inside the project; symlinks out of the project are refused.
 
 Codex, Gemini and Copilot have no hooks. The guide tells them to run `composer check` and `composer pr-size` before they report done.
 
@@ -179,7 +189,8 @@ Config, in `config/blueprint.php`:
 
 - Subject: `^(feat|fix|refactor|test|docs|chore|perf)(\([a-z0-9-]+\))?: \S.*$`, at most 72 characters, imperative, no trailing period.
 - Body: optional, separated from the subject by one blank line, lines at most 72 characters, says why.
-- The `commit-msg` hook runs `php artisan engineering:hook commit-msg "$1"`. It ignores `#` lines and trailing `Co-Authored-By:` and `Signed-off-by:` trailers, and exits 1 with the errors.
+- The `commit-msg` hook runs `php artisan engineering:hook commit-msg "$1"`. It ignores `#` lines, everything below git's scissors line (`# ------------------------ >8 ------------------------`) and trailing `Co-Authored-By:` and `Signed-off-by:` trailers, and exits 1 with the errors on stderr.
+- Subjects git writes itself pass unchecked: `Merge `, `Revert "`, `fixup! `, `squash! `, `amend! `.
 - The PR description follows `.github/pull_request_template.md`: `## What`, `## Why`, `## How to test`.
 
 ## 9. Guide text rule

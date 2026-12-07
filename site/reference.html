@@ -52,6 +52,8 @@
                     <tbody>
                         <tr><td><a href="#engineering-about"><code>engineering:about</code></a></td><td>Show Laravel Engineering Blueprint version and environment compatibility</td></tr>
                         <tr><td><a href="#engineering-install"><code>engineering:install</code></a></td><td>Set up this app with a Laravel Engineering Blueprint project profile</td></tr>
+                        <tr><td><a href="#engineering-check"><code>engineering:check</code></a></td><td>Run the project checks, or only those for the changed files</td></tr>
+                        <tr><td><a href="#engineering-hook"><code>engineering:hook</code></a></td><td>Run an agent or git hook: stop, format or commit-msg</td></tr>
                         <tr><td><a href="#engineering-pr-size"><code>engineering:pr-size</code></a></td><td>Check that the change against the base branch is small enough to review</td></tr>
                         <tr><td><a href="#make-module"><code>make:module</code></a></td><td>Create a business module in app/Modules and register its provider</td></tr>
                         <tr><td><a href="#make-dto"><code>make:dto</code></a></td><td>Create a Data class (typed, immutable) in a module</td></tr>
@@ -87,6 +89,28 @@
                 <ul class="outcomes">
                     <li><span class="stamp">Success</span> Exit 0 — no violations (or no module directory).</li>
                     <li><span class="stamp">Refused</span> Exit 1 — violations listed; tune rules in <code>blueprint.architecture</code>.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-check">
+                <h3 class="index-card__title" id="engineering-check">engineering:check</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:check [--dirty]</code></pre>
+                <p>Without <code>--dirty</code> it runs <code>composer check</code>. With <code>--dirty</code> it runs <code>vendor/bin/pint --test --dirty</code>, then <code>vendor/bin/phpstan analyse --no-progress</code> on the changed PHP files (skipped when there are none), then <code>vendor/bin/pest --dirty</code>. Changed files come from <code>git status --porcelain</code>, untracked included; renames use the new path and deleted files are left out. The whole command has 120 s. This is what <code>composer check:dirty</code> and the agent Stop hook run.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">Success</span> Exit 0 — every step passed.</li>
+                    <li><span class="stamp">Refused</span> Exit code of the first failing step — later steps do not run.</li>
+                    <li><span class="stamp">Refused</span> Exit 1 — <code>Check timed out after 120 s.</code> or <code>git failed: &lt;message&gt;</code>.</li>
+                </ul>
+            </section>
+
+            <section class="index-card" aria-labelledby="engineering-hook">
+                <h3 class="index-card__title" id="engineering-hook">engineering:hook</h3>
+<pre><code><span class="prompt">$ </span>php artisan engineering:hook stop|format|commit-msg [FILE] [--agent=claude|cursor]</code></pre>
+                <p>Run by the installed hooks, not by hand. <code>stop</code> allows the stop when <code>git status</code> shows no PHP changes; otherwise it runs <code>engineering:check --dirty</code> and, when that fails, sends the last 60 lines of output plus <code>Fix these, then finish.</code> After 3 blocked stops in a row the 4th is let through and the counter in <code>.ai/.stop-blocks</code> resets; a passing check, or Claude's <code>stop_hook_active: false</code>, resets it too. <code>format</code> reads the edited path from stdin JSON (<code>tool_input.file_path</code> for Claude, <code>file_path</code> for Cursor) and runs <code>vendor/bin/pint</code> on it only when it is a <code>*.php</code> file inside the project. <code>commit-msg FILE</code> checks the message: type and optional scope, at most 72 characters, no trailing period, a blank line before the body, body lines at most 72. Comment lines, the scissors section, trailing <code>Co-Authored-By:</code>/<code>Signed-off-by:</code> trailers and git's own <code>Merge</code>, <code>Revert</code>, <code>fixup!</code>, <code>squash!</code>, <code>amend!</code> subjects are not checked.</p>
+                <ul class="outcomes">
+                    <li><span class="stamp">Success</span> Exit 0 — stop allowed, file formatted (or skipped), or message valid. Cursor's <code>stop</code> always exits 0 and prints <code>{"followup_message": "…"}</code> or <code>{}</code>.</li>
+                    <li><span class="stamp">Refused</span> Exit 2 — Claude stop blocked; the failing output goes to stderr.</li>
+                    <li><span class="stamp">Refused</span> Exit 1 — commit message errors (one per line), a missing message file, or an unknown event or agent.</li>
                 </ul>
             </section>
 

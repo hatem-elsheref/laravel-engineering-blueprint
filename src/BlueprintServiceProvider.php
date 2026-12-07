@@ -132,6 +132,8 @@ class BlueprintServiceProvider extends ServiceProvider
             Console\ArchitectureCheckCommand::class,
             Console\InstallCommand::class,
             Console\PrSizeCommand::class,
+            Console\CheckCommand::class,
+            Console\HookCommand::class,
             Console\MakeModuleCommand::class,
             Console\MakeDtoCommand::class,
             Console\MakeActionCommand::class,
