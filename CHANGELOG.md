@@ -5,6 +5,10 @@ All notable changes to `best/laravel-engineering-blueprint`. The format follows 
 ## [Unreleased]
 
 ### Added
+- **AI code governance** — `engineering:install` (every profile) writes `AGENTS.md`, a guide and skills in `.ai/`, adapters and hooks for the chosen agents (`--agents=claude,cursor,codex,gemini,copilot`), `tests/Arch/StandardTest.php`, Larastan level 6, Pint, `.github/workflows/blueprint.yml`, a PR template, the Composer scripts `check`, `check:dirty` and `pr-size`, and an optional git `commit-msg` hook (`--git-hooks`). `--frontend=blade|api` picks the views or API guide; `--web-url=` sets CORS for an API. Files you edited are kept (`--force` backs them up first); files the installer did not write get a marked block or merged hooks. It needs `larastan/larastan` and `pestphp/pest` and never runs Composer. See `docs/GOVERNANCE.md` and `docs/CODE-STANDARD.md`.
+- `engineering:pr-size` — fails a change over 300 lines or 10 files against the base (tests, lockfiles, `lang/*.json` and migrations not counted); config `blueprint.pr_size`.
+- `engineering:check [--dirty]` and `engineering:hook {stop|format|commit-msg}` — the checks and the agent and git hooks behind governance.
+- `blueprint.strict` — strict models outside production, destructive DB commands refused in production, immutable dates. Default `false`; `engineering:install` writes `true` into the app's config.
 - **`make:service`** — generates a module `Services/` class (optional `--data=`), same safety rules as `make:action`; see `docs/ACTIONS.md`.
 - **Permissions** (optional, `spatie/laravel-permission`): `engineering:install --permissions`, definitions classes (`Permissions`, `CentralPermissions` in tenant-saas), `permissions:sync` (`--prune`, `--tenant`, `--central`), built-in super-admin, `make:crud --permissions` (policy checks named permissions, generated tests) and `--owned` (per-user records, `<group>.any`), `InteractsWithPermissions` test helper, per-tenant permission cache. See `docs/PERMISSIONS.md`.
 - Documentation site (English and Arabic) in `site/`, published with GitHub Pages.
@@ -20,9 +24,19 @@ All notable changes to `best/laravel-engineering-blueprint`. The format follows 
 - `make:crud --owned` with `--nested-under` is refused (the owner scope would silently drop the parent scope).
 - `make:crud` reuses an existing enum file with identical cases and refuses to overwrite one with different cases.
 - The `feature` route middleware without a key throws instead of letting every request through.
-- `bin/leb-install` refuses a target without an `artisan` file (`--force` to override), never overwrites an edited Cursor rule or an older `.bak` (timestamped backups), stops on the first failed copy instead of reporting success, and prints `--dry-run` actions as it goes.
+- Generated Actions, Services and CRUD actions name the Data parameter for its role (`$orderData`), not `$data`.
+- `make:action --transaction` no longer adds a closure `use` clause the body does not need.
+- `make:module` and the tenancy setup write `bootstrap/providers.php` with imported, sorted class names, as Pint does.
+- The tenancy setup sets `tenant_model` in `config/tenancy.php` as `Tenant::class` with `use App\Models\Tenant;` (the `\App\Models\Tenant::class` form is still recognized).
+- `InteractsWithPermissions` names test roles with an xxh128 hash instead of sha1 (Pest's security preset rejects sha1).
+- `make:crud --schema` without `symfony/yaml` refuses with `composer require symfony/yaml`; `composer.json` suggests the package.
+- Generated code passes Pint and Larastan level 6, and `bin/e2e` runs `composer check` in every profile.
 - `engineering:install --force` keeps an existing `config/blueprint.php.bak` and writes a timestamped backup instead.
 - CI: read-only token, concurrency group, Composer download cache, no duplicate stress run.
+
+### Removed
+- The old agent kit: `kit/skills/` (`laravel-engineering`, `leb-generate-crud`), `kit/rules/` (Cursor rules and agent templates) and `kit/tools/`. The guide in `kit/guide/` replaces them, and the docs bundle is no longer copied into apps.
+- `bin/leb-install` no longer installs anything; it prints `php artisan engineering:install` and exits 1. See `UPGRADE.md` for the files to delete.
 
 ### Fixed
 - Generated factories use `Parent::factory()` for a constrained foreign key whose model exists (before: a random id from 1 to 100, which broke the foreign key constraint in the generated tests).

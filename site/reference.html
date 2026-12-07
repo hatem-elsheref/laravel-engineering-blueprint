@@ -45,12 +45,13 @@
             </ul>
 
             <h2 id="commands">Commands</h2>
-            <p>The package registers 13 Artisan commands. Every refusal prints one error line and exits with status 1; generators write nothing when they refuse.</p>
+            <p>The package registers 20 Artisan commands. Every refusal prints one error line and exits with status 1; generators write nothing when they refuse.</p>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th scope="col">Command</th><th scope="col">Description</th></tr></thead>
                     <tbody>
                         <tr><td><a href="#engineering-about"><code>engineering:about</code></a></td><td>Show Laravel Engineering Blueprint version and environment compatibility</td></tr>
+                        <tr><td><a href="#engineering-architecture"><code>engineering:architecture</code></a></td><td>Scan modules for cross-module imports (MODULE-BOUNDARIES)</td></tr>
                         <tr><td><a href="#engineering-install"><code>engineering:install</code></a></td><td>Set up this app with a Laravel Engineering Blueprint project profile</td></tr>
                         <tr><td><a href="#engineering-check"><code>engineering:check</code></a></td><td>Run the project checks, or only those for the changed files</td></tr>
                         <tr><td><a href="#engineering-hook"><code>engineering:hook</code></a></td><td>Run an agent or git hook: stop, format or commit-msg</td></tr>
@@ -121,7 +122,7 @@
                 <ul class="outcomes">
                     <li><span class="stamp">Success</span> Exit 0 — within the limits; prints <code>PR size: N lines, M files (limit 300 / 10).</code></li>
                     <li><span class="stamp">Refused</span> Exit 1 — over a limit; prints the count and the counted files.</li>
-                    <li><span class="stamp">Refused</span> Exit 2 — base not found (or no merge base), or a limit that is not a positive integer.</li>
+                    <li><span class="stamp">Refused</span> Exit 2 — base not found (or no merge base), <code>git</code> itself failed (<code>git failed: &lt;message&gt;</code>), or a limit that is not a positive integer.</li>
                 </ul>
             </section>
 
@@ -248,7 +249,7 @@
                             <tr><td><code>module</code></td><td>Module name, e.g. <code>Orders</code></td><td>required</td></tr>
                             <tr><td><code>entity</code></td><td>Singular entity name, e.g. <code>Order</code></td><td>required</td></tr>
                             <tr><td><code>--fields=</code></td><td>Comma-separated <code>name:type</code> list, e.g. <code>"name:string,quantity:int,note:?string"</code></td><td>none; when adding a side to an existing CRUD, the existing fields are reused</td></tr>
-                            <tr><td><code>--schema=</code></td><td>Entity YAML (enums, foreign keys, indexes, soft deletes); see package <code>docs/SCHEMA-DSL.md</code>. Do not combine with <code>--fields</code></td><td>none</td></tr>
+                            <tr><td><code>--schema=</code></td><td>Entity YAML (enums, foreign keys, indexes, soft deletes); see package <code>docs/SCHEMA-DSL.md</code>. Needs <code>symfony/yaml</code> (<code>composer require symfony/yaml</code>); without it the command refuses. Do not combine with <code>--fields</code></td><td>none</td></tr>
                             <tr><td><code>--feature=</code></td><td>Feature key that must be enabled for these routes (saas, tenant-saas); adds <code>feature:&lt;key&gt;</code> middleware</td><td>none (no gate)</td></tr>
                             <tr><td><code>--api</code></td><td>JSON API</td><td>on when neither <code>--api</code> nor <code>--web</code> is given</td></tr>
                             <tr><td><code>--web</code></td><td>Blade pages</td><td>off</td></tr>

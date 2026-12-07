@@ -1,6 +1,6 @@
 # AI engineering workflow (target)
 
-Part of the **AI Engineering Kit** ([PRODUCT.md](./PRODUCT.md)). Agents should follow this loop; humans can use the same checklist in review.
+Part of **AI code governance** ([PRODUCT.md](./PRODUCT.md)). Agents should follow this loop; humans can use the same checklist in review.
 
 ## Steps
 

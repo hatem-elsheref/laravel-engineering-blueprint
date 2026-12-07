@@ -12,7 +12,7 @@ External engineering review (~**8.5/10**, 2026-11) concluded the product directi
 | Architecture 9/10 | `ModuleDependencyGraphTest` + `engineering:architecture` | **Shipped** |
 | CRUD / stubs | Snapshots, `composer check` L12/L13, `bin/e2e` profiles | **Partial** — matrix below |
 | Idempotency | Feature + MySQL cache tests, checklist, `composer test:stress` (pcntl overlap) in CI matrix | **Shipped** |
-| AI kit | `KitAuthParityTest`, `KitGeneratorParityTest` | **Shipped** (extend when stubs change) |
+| AI code governance | `GuideTest`, `ChecksTest`, `HookAdaptersTest`, `KitAuthParityTest`; `bin/e2e` governance run | **Shipped** (extend when stubs change) |
 
 **Release gate:** Treat green CI on the **default branch** as mandatory before calling a release production-ready. Matrix jobs can fail independently — verify Actions on the branch you ship ([QUALITY-ROADMAP.md](./QUALITY-ROADMAP.md)).
 
@@ -26,7 +26,7 @@ External engineering review (~**8.5/10**, 2026-11) concluded the product directi
 | Multi-tenancy | 8/10 | MySQL tenant DB paths; jobs/schedule scenarios |
 | Testing & CI design | 8.5/10 | MySQL job; prove locks/transactions differ from SQLite |
 | Production reliability | 7/10 | Idempotency + real cache; DB integration |
-| AI Engineering Kit | 8.5/10 | Skills/rules match stubs and [AUTHENTICATION.md](./AUTHENTICATION.md) |
+| AI code governance | 8.5/10 | Guide matches [CODE-STANDARD.md](./CODE-STANDARD.md), stubs and [AUTHENTICATION.md](./AUTHENTICATION.md) |
 
 Scores reflect **design and reviewed code**, not a certificate that every workflow was green at review time.
 
@@ -78,14 +78,14 @@ Scores reflect **design and reviewed code**, not a certificate that every workfl
 | **Acceptance** | Checklist matrix in this doc (below) all green in CI; `UPDATE_CRUD_SNAPSHOTS=1` policy documented in [TESTING.md](./TESTING.md). |
 | **Combinations to cover** | `--permissions`, `--owned`, `--auth=sanctum`, `route_auth_web`, `--api-envelope`, tenant-saas, `--central`. |
 
-### 6. AI Kit ↔ code parity
+### 6. Guide ↔ code parity
 
 | | |
 |---|---|
 | **Goal** | Agent instructions never contradict stubs or config defaults. |
-| **Status** | **Ongoing** — auth model synced in [AUTHENTICATION.md](./AUTHENTICATION.md) + `kit/skills/`. |
-| **Acceptance** | When generator or config changes: same PR updates `stubs/`, `kit/skills/`, `kit/rules`, and linked spec; `tests/Unit/Kit/KitAuthParityTest.php` greps for stale auth phrases. |
-| **Process** | [DOCUMENT-HIERARCHY.md](./DOCUMENT-HIERARCHY.md) amendment + `AGENTS.md` / `leb-install` smoke. |
+| **Status** | **Ongoing** — the guide in `kit/guide/` is cut from [CODE-STANDARD.md](./CODE-STANDARD.md); `GuideTest` fails when a topic file and its section differ. |
+| **Acceptance** | When generator or config changes: same PR updates `stubs/`, the linked spec, `docs/CODE-STANDARD.md` and `kit/guide/` together; `tests/Unit/Kit/KitAuthParityTest.php` greps kit markdown for stale auth phrases. |
+| **Process** | [DOCUMENT-HIERARCHY.md](./DOCUMENT-HIERARCHY.md) amendment; `bin/e2e` installs the kit into real apps and runs `composer check`. |
 
 ---
 

@@ -155,6 +155,8 @@ Checks:
 
 Runtime defaults are set by the package's service provider, not by editing app files. They live in `config('blueprint.strict')`, default true:
 
+> Superseded by call #1 below: the package default is `false`, and the installer writes `true` into the app's config.
+
 - `Model::shouldBeStrict(! app()->isProduction())`, which turns on lazy-loading, silently-discarded-attributes and missing-attribute errors outside production;
 - `DB::prohibitDestructiveCommands(app()->isProduction())`;
 - `Date::use(CarbonImmutable::class)`.

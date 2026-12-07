@@ -12,7 +12,7 @@ Authority for fixes: [DOCUMENT-HIERARCHY.md](./DOCUMENT-HIERARCHY.md). This audi
 
 ## Executive summary
 
-LEB delivers a **coherent modular monolith toolkit** with deny-default policies, schema-driven CRUD (v1–v2), module boundary scanning, PHPStan boundary rules for apps, multi-profile install, and strong Pest coverage (~730+ tests). The three product pillars (Standard, Toolkit, AI Kit) are real, not marketing-only.
+LEB delivers a **coherent modular monolith toolkit** with deny-default policies, schema-driven CRUD (v1–v2), module boundary scanning, PHPStan boundary rules for apps, multi-profile install, and strong Pest coverage (~730+ tests). The three product pillars (Standard, Toolkit, AI code governance) are real, not marketing-only.
 
 **Main risks for production apps:**
 
@@ -41,7 +41,7 @@ LEB delivers a **coherent modular monolith toolkit** with deny-default policies,
 | H2 | `docs/PRODUCT.md` matrix listed deny-default policy and schema parser as “planned” | Shipped in `src/` | **Addressed** |
 | H3 | No first-class specs for validation, DTO, actions, API responses, idempotency, testing | Only `ARCHITECTURE.md` §1.3 + `rules.md` narrative | **Addressed** — new `docs/*` standards (see below) |
 | H4 | `README.md` still listed deny-default as “next priority” | vs shipped behavior | **Addressed** |
-| H5 | Kit skill claimed “all phases done” without matching open roadmap items | `kit/skills/laravel-engineering/SKILL.md` | **Addressed** |
+| H5 | Kit skill claimed “all phases done” without matching open roadmap items | Old kit skill (removed 2026-12-07; the guide in `kit/guide/` replaces it) | **Addressed** |
 | H6 | `SCHEMA-DSL.md` backlog footer stale (field rules shipped v2) | [SCHEMA-BACKLOG.md](./SCHEMA-BACKLOG.md) | **Addressed** |
 | H7 | E2E runs Laravel ^13 only; CI matrix includes Laravel 12 | `bin/e2e`, `.github/workflows/ci.yml` | **Addressed** — `e2e-laravel-12` CI job runs `bin/e2e --laravel=^12.0` |
 | H8 | Package `composer check` PHPStan does not analyze consumer boundary fixtures | `phpstan.neon` paths `src/` | **Open** — fixture tests cover rules |
@@ -67,7 +67,7 @@ LEB delivers a **coherent modular monolith toolkit** with deny-default policies,
 |----|---------|----------|--------|
 | L1 | PHASE-0 has no Artisan command catalog | Commands in README | **Open** |
 | L2 | Livewire/Vue in ARCHITECTURE not generated | Phase 0 frontend choice | **Open** — expected |
-| L3 | `kit/tools/README.md` placeholder | — | **Open** |
+| L3 | `kit/tools/README.md` placeholder | — | **Addressed** — removed with the old kit (2026-12-07) |
 | L4 | Narrative `rules.md` very long; historical Arabic sections | Header points to specs | **Open** |
 
 ---
@@ -82,7 +82,7 @@ LEB delivers a **coherent modular monolith toolkit** with deny-default policies,
 | Module boundaries | `ModuleBoundaryScanner`, `ModuleBoundaryPolicy`, PHPStan rules `blueprint.moduleBoundary` |
 | Tenancy | `TenantSetup`, isolation tests, tenant CRUD e2e, permissions tenancy suite |
 | CI | PHP 8.3/8.4 × Laravel 12/13 `composer check`; `bin/e2e` all profiles |
-| AI kit | `leb-install`, skills, cursor rules, `AI-WORKFLOW.md`, `CONSTITUTION.md` |
+| AI code governance | `engineering:install` writes the guide, checks and hooks ([GOVERNANCE.md](./GOVERNANCE.md)); `engineering:check`, `engineering:hook`, `engineering:pr-size`; `bin/e2e` governance run |
 
 ---
 
@@ -140,7 +140,7 @@ Each fix below has a regression test that reproduces the defect.
 | R12-5 | High | Schema strings pasted into PHP unvalidated (code injection; `enum: ../Models/X` path traversal; duplicate fields → unparsable PHP) | **Addressed** — identifier validation; `EntitySchemaIdentifiersTest` |
 | R12-6 | High | Composite primary key: generated update/delete hit every row sharing the first column | **Addressed** — `make:crud` refuses |
 | R12-7 | High | Enum file silently overwritten by another entity; rollback could delete a pre-existing file | **Addressed** — identical reuse / refuse; `FileWriter` restores replaced files |
-| R12-8 | Medium | `bin/leb-install` reported success after failed copies; overwrote edited `.mdc` and older `.bak`; installed into non-Laravel folders | **Addressed** |
+| R12-8 | Medium | The old kit installer script reported success after failed copies; overwrote edited `.mdc` and older `.bak`; installed into non-Laravel folders | **Addressed** — then replaced by `engineering:install` (2026-12-07) |
 | R12-9 | Medium | Corrupt `lang/*.json` wiped by `make:crud --web` | **Addressed** |
 | R12-10 | Medium | `foreignId` `unique`/`default` chained after `constrained()` (ignored) | **Addressed** |
 | R12-11 | Low | `/locale/{x}` open redirect via Referer; `q=0` languages chosen; `feature` middleware without keys allowed all | **Addressed** |
@@ -153,6 +153,17 @@ Each fix below has a regression test that reproduces the defect.
 | R12-18 | Medium | Nested parent FK is always `foreignId` (bigint) even for uuid/ulid parents; `foreignId` fields have no `exists:` rule (500 instead of 422) | **Open** |
 | R12-19 | Medium | CI never installs the lowest allowed dependency versions (`--prefer-lowest`) | **Open** |
 
+## Governance backlog (2026-12-07)
+
+Left out of the AI code governance work ([GOVERNANCE.md](./GOVERNANCE.md)); separate projects, in this order:
+
+| ID | Item | Status |
+|----|------|--------|
+| G1 | Generator output fully in line with the guide: `->only()` on routes, indexes from `--fields`, eager loading in Queries | **Open** |
+| G2 | Queues and workers in depth: Horizon, retries, idempotent jobs | **Open** |
+| G3 | Per-capability topic files (tenancy, permissions) polished to the same standard as the core guide | **Open** |
+| G4 | Split `MakeCrudCommand` (about 1,500 lines) and `TenancySetup` (about 190) into smaller classes with one job each | **Open** |
+
 ## Amendment log
 
 | Date | Change |
@@ -162,3 +173,4 @@ Each fix below has a regression test that reproduces the defect.
 | 2026-11-04 | Schema v4; idempotency middleware; `route_auth_web`; production defaults doc; tenancy queue isolation test |
 | 2026-11-04 | Idempotency 409/lock/fingerprint; AUTHENTICATION.md; ListPerPage; [HARDENING.md](./HARDENING.md) phase doc |
 | 2026-12-06 | Code-level review: nested CRUD security and crash, idempotency path scoping, schema validation, composite PK refusal, installer/CI hardening (R12-1…R12-12); open items R12-13…R12-19 |
+| 2026-12-07 | AI code governance replaces the old agent kit (skills, Cursor rules, installer script); L3 closed; governance backlog G1–G4 |

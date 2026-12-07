@@ -13,7 +13,7 @@ Applies when the profile has modules (`modular`, `saas`, `tenant-saas`).
 - Optional generators, each output a first draft held to this standard:
   - `make:module Trips --api` creates a module;
   - `make:action Trips CancelTrip --transaction` creates an Action;
-  - `make:crud Trips Trip --schema=trips/trip.yaml --api` creates a CRUD slice;
+  - `make:crud Trips Trip --schema=trips/trip.yaml --api` creates a CRUD slice (`--schema` needs `symfony/yaml`);
   - `make:dto` and `make:service` create Data and Service classes.
 
 Checked by: arch tests cover each module's Controllers, Requests, Actions and Jobs; Larastan includes the module-boundary rules; `engineering:architecture`.

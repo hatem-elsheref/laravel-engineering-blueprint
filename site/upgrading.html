@@ -40,6 +40,7 @@
             <ul class="contents" aria-label="On this card">
                 <li><a href="#requirements">Requirements</a></li>
                 <li><a href="#steps">Steps for any version</a></li>
+                <li><a href="#governance">AI code governance (next release)</a></li>
                 <li><a href="#to-1-0">0.x to 1.0</a></li>
                 <li><a href="#versions">Versions</a></li>
             </ul>
@@ -76,6 +77,17 @@
                 </ul>
                 <p class="see-also">See also: <a href="generators.html#stubs">Customizing stubs</a></p>
             </section>
+
+            <h2 id="governance">AI code governance (next release)</h2>
+            <p>A <code>composer update</code> alone changes nothing at runtime: the package config default is <code>'strict' =&gt; false</code>. To install governance:</p>
+            <ol>
+                <li>Add the dev packages it needs. The installer never runs Composer and refuses without them:
+<pre><code><span class="prompt">$ </span>composer require --dev larastan/larastan:^3 pestphp/pest:^4</code></pre></li>
+                <li>Re-run the installer. It keeps your profile, writes the guide, checks and hooks, and sets <code>'strict' =&gt; true</code> in <code>config/blueprint.php</code>:
+<pre><code><span class="prompt">$ </span>php artisan engineering:install</code></pre></li>
+                <li>Run <code>composer check</code>. Strict models now fail tests that lazy-load relations or read attributes the query did not select. Fix the code, not the setting.</li>
+            </ol>
+            <p>The old agent kit is replaced by this install. Delete the <code>laravel-engineering-blueprint/</code> folder, the old kit's links in <code>.cursor/skills/</code> and its rules in <code>.cursor/rules/</code>. The installer lists the old folder and links it finds and deletes nothing; <code>UPGRADE.md</code> in the repository has the full list. <code>make:crud --schema</code> now needs <code>composer require symfony/yaml</code>.</p>
 
             <h2 id="to-1-0">0.x to 1.0</h2>
             <p>Most 0.x apps upgrade without changes. Check these points:</p>

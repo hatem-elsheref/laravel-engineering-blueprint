@@ -45,7 +45,7 @@
             </ul>
 
             <h2 id="commands">الأوامر</h2>
-            <p>تسجّل الحزمة 13 أمرًا من أوامر <bdi>Artisan</bdi>. كل رفض يطبع سطر خطأ واحدًا وينتهي برمز الخروج 1، والمولّدات لا تكتب شيئًا عند الرفض.</p>
+            <p>تسجّل الحزمة 20 أمرًا من أوامر <bdi>Artisan</bdi>. كل رفض يطبع سطر خطأ واحدًا وينتهي برمز الخروج 1، والمولّدات لا تكتب شيئًا عند الرفض.</p>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th scope="col">الأمر</th><th scope="col">الوصف</th></tr></thead>
@@ -122,7 +122,7 @@
                 <ul class="outcomes">
                     <li><span class="stamp">نجاح</span> رمز الخروج 0 — ضمن الحدود؛ يطبع <code>PR size: N lines, M files (limit 300 / 10).</code></li>
                     <li><span class="stamp">مرفوض</span> رمز الخروج 1 — تجاوز أحد الحدين؛ يطبع العدد والملفات المحسوبة.</li>
-                    <li><span class="stamp">مرفوض</span> رمز الخروج 2 — الفرع الأساسي غير موجود (أو لا توجد نقطة دمج)، أو حد ليس عددًا صحيحًا موجبًا.</li>
+                    <li><span class="stamp">مرفوض</span> رمز الخروج 2 — الفرع الأساسي غير موجود (أو لا توجد نقطة دمج)، أو فشل <bdi>git</bdi> نفسه (<code>git failed: &lt;message&gt;</code>)، أو حد ليس عددًا صحيحًا موجبًا.</li>
                 </ul>
             </section>
 
@@ -241,7 +241,7 @@
 
             <section class="index-card" aria-labelledby="make-crud">
                 <h3 class="index-card__title" id="make-crud">make:crud</h3>
-<pre><code><span class="prompt">$ </span>php artisan make:crud &lt;module&gt; &lt;entity&gt; [--fields=LIST] [--feature=KEY] [--api] [--web] [--permissions] [--owned]</code></pre>
+<pre><code><span class="prompt">$ </span>php artisan make:crud &lt;module&gt; &lt;entity&gt; [--fields=LIST] [--schema=PATH] [--feature=KEY] [--api] [--web] [--permissions] [--owned]</code></pre>
                 <div class="table-wrap">
                     <table>
                         <thead><tr><th scope="col">الوسيط / الخيار</th><th scope="col">المعنى</th><th scope="col">الافتراضي</th></tr></thead>
@@ -249,6 +249,7 @@
                             <tr><td><code>module</code></td><td>اسم الوحدة، مثل <code>Orders</code></td><td>إلزامي</td></tr>
                             <tr><td><code>entity</code></td><td>اسم الكيان بصيغة المفرد، مثل <code>Order</code></td><td>إلزامي</td></tr>
                             <tr><td><code>--fields=</code></td><td>قائمة <code>name:type</code> مفصولة بفواصل، مثل <code>"name:string,quantity:int,note:?string"</code></td><td>لا شيء، وعند إضافة جانب إلى <bdi>CRUD</bdi> موجود يُعاد استخدام الحقول الموجودة</td></tr>
+                            <tr><td><code>--schema=</code></td><td>ملف <bdi>YAML</bdi> للكيان (تعدادات، مفاتيح أجنبية، فهارس، حذف ناعم)، انظر <code>docs/SCHEMA-DSL.md</code> في الحزمة. يحتاج إلى <code>symfony/yaml</code> (<code>composer require symfony/yaml</code>)، وبدونه يرفض الأمر التنفيذ. لا يُجمع مع <code>--fields</code></td><td>لا شيء</td></tr>
                             <tr><td><code>--feature=</code></td><td>مفتاح الميزة الذي يجب أن يكون مفعّلًا لهذه المسارات (<bdi>saas</bdi>، <bdi>tenant-saas</bdi>)، ويضيف الوسيط <code>feature:&lt;key&gt;</code></td><td>لا شيء (بلا بوابة)</td></tr>
                             <tr><td><code>--api</code></td><td><bdi>JSON API</bdi></td><td>مفعّل عند عدم تمرير <code>--api</code> ولا <code>--web</code></td></tr>
                             <tr><td><code>--web</code></td><td>صفحات <bdi>Blade</bdi></td><td>معطّل</td></tr>

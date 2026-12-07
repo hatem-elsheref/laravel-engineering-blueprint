@@ -4,7 +4,7 @@
 
 | Doc | Purpose |
 |-----|---------|
-| [PRODUCT.md](./PRODUCT.md) | Three pillars: Standard, Toolkit, AI Kit |
+| [PRODUCT.md](./PRODUCT.md) | Three pillars: Standard, Toolkit, AI code governance |
 | [ENGINEERING-AUDIT.md](./ENGINEERING-AUDIT.md) | Repository audit findings and status |
 | [DOCUMENT-HIERARCHY.md](./DOCUMENT-HIERARCHY.md) | Single source of truth order |
 | [ROADMAP.md](./ROADMAP.md) | Strategic tracks (constitution, generator, enforcement) |
@@ -15,6 +15,8 @@
 | Doc | Purpose |
 |-----|---------|
 | [PHASE-0.md](./PHASE-0.md) | Status, acceptance criteria |
+| [CODE-STANDARD.md](./CODE-STANDARD.md) | How code is written; the installed guide is cut from it |
+| [GOVERNANCE.md](./GOVERNANCE.md) | What `engineering:install` writes, the checks, agent hooks, PR size, commits |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Structure, classes, modules, frontend, generated code |
 | [VALIDATION.md](./VALIDATION.md) | Form Request and validation standard |
 | [DTO.md](./DTO.md) | Data / DTO standard |
@@ -49,4 +51,4 @@
 
 **Package usage:** [../README.md](../README.md)
 
-Internal build history: `docs/superpowers/` (not copied by `leb-install`).
+Internal build history: `docs/superpowers/` (not shipped in the package).

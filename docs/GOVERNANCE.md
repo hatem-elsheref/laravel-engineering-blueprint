@@ -193,7 +193,7 @@ The guide's finish rule, in `AGENTS.md` and `build-feature`: `If checks still fa
 - Committed, uncommitted and untracked changes all count, because the agent runs the check before committing. A rename counts once. A binary file counts as one file with 0 lines.
 - An unstaged `mv` counts as a delete plus a new file until it is staged (`git add`).
 - Exclusions are `fnmatch` patterns matched against the repo-relative path; `*` also matches `/`, so `tests/**` covers nested paths and `*.lock` matches at any depth.
-- Exit codes: 0 within the limits, 1 over a limit, 2 when the base ref or its merge base is missing `git` itself fails, or `--lines`/`--files` is not a positive integer. `--lines` and `--files` override the config.
+- Exit codes: 0 within the limits, 1 over a limit, 2 when the base ref or its merge base is missing, `git` itself fails, or `--lines`/`--files` is not a positive integer. `--lines` and `--files` override the config.
 - Larger work is split into a chain of PRs. CI fails above the limit.
 
 Config, in `config/blueprint.php`:

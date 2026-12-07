@@ -9,6 +9,33 @@
 
 Already generated code is never changed by an upgrade; only new `make:*` output follows the new rules.
 
+## Unreleased (after 1.0.0): AI code governance
+
+`composer update` alone changes nothing at runtime. The package config default is `'strict' => false`, so strict models, the destructive-command guard and immutable dates stay off until you install governance.
+
+1. Add the dev packages governance needs: `composer require --dev larastan/larastan:^3 pestphp/pest:^4`. The installer never runs Composer and refuses without them.
+2. Re-run `php artisan engineering:install`. It keeps your profile, asks the governance questions, writes the guide, checks and hooks, and sets `'strict' => true` in `config/blueprint.php`. See [docs/GOVERNANCE.md](docs/GOVERNANCE.md).
+3. Run `composer check`. Strict models now fail tests that lazy-load relations or read attributes the query did not select; fix the code, not the setting.
+
+`bin/leb-install` is replaced by `engineering:install` and only prints that command. The kit now ships inside the package, so the app no longer needs a clone of this repository. Delete what the old kit installed (the installer prints `Old kit found: delete <paths>.` for the first two and deletes nothing):
+
+- the `laravel-engineering-blueprint/` folder in the app;
+- the `.cursor/skills/laravel-engineering` and `.cursor/skills/leb-generate-crud` links;
+- `.cursor/rules/laravel-engineering.mdc` and `.cursor/rules/laravel-blade-views.mdc`;
+- with `--global`: the `laravel-engineering` and `leb-generate-crud` links in `~/.cursor/skills`, `~/.agents/skills` and `~/.claude/skills`;
+- in `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` written by the old kit, the lines that point to those skills. The installer adds its own marked block to these files and keeps the rest.
+
+Code generated from now on differs slightly (no action needed for code you already have):
+
+| Area | What changed |
+|---|---|
+| Actions, Services, CRUD actions | The Data parameter is named for its role (`$orderData`), not `$data`. |
+| `make:action --transaction` | The `DB::transaction` closure no longer has a `use` clause the body does not need. |
+| `bootstrap/providers.php` | `make:module` and the tenancy setup write imported class names, sorted, as Pint does. |
+| `config/tenancy.php` | `tenant_model` is set as `Tenant::class` with `use App\Models\Tenant;`. The old `\App\Models\Tenant::class` form is still recognized. |
+| `InteractsWithPermissions` | Test role names use an xxh128 hash instead of sha1. Tests that hard-code a `test-role-…` name need the new one. |
+| `make:crud --schema` | Needs `symfony/yaml`, which a fresh Laravel app does not have: `composer require symfony/yaml`. |
+
 ## Unreleased (after 1.0.0): security fixes
 
 | Area | What changed | What to do |
@@ -18,7 +45,6 @@ Already generated code is never changed by an upgrade; only new `make:*` output 
 | Idempotency middleware | The storage key now includes the HTTP method and path. | Nothing; keys stored before the deploy stop matching, so a retry in flight during the deploy runs once more. Keep the DB unique constraint for money/stock. |
 | Schema DSL | Names and identifiers are validated; `onDelete` must be `restrict`, `cascade`, `set null` or `no action`; composite `primaryKey` is refused by `make:crud`. | Fix schemas the command now rejects (the message names the field). Replace composite keys with `id` + `unique: [[…]]`. |
 | `feature` middleware | Without a key it throws. | Use `feature:<key>`. |
-| `bin/leb-install` | Needs a Laravel project (`artisan`) unless `--force`. | Pass `--force` for non-Laravel targets. |
 | tenant-saas sessions | A session from another tenant (or the central app) is emptied and given a new id instead of answering 403. | Nothing. |
 | Request language | The visitor's choice in the session now wins over `Accept-Language` for JSON calls too. | Nothing; stateless API clients (no session) still use `Accept-Language`. |
 

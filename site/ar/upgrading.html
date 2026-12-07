@@ -40,6 +40,7 @@
             <ul class="contents" aria-label="في هذه البطاقة">
                 <li><a href="#requirements">المتطلبات</a></li>
                 <li><a href="#steps">خطوات أي ترقية</a></li>
+                <li><a href="#governance">حوكمة كود الذكاء الاصطناعي (الإصدار القادم)</a></li>
                 <li><a href="#to-1-0">من 0.x إلى 1.0</a></li>
                 <li><a href="#versions">الإصدارات</a></li>
             </ul>
@@ -76,6 +77,17 @@
                 </ul>
                 <p class="see-also">انظر أيضًا: <a href="generators.html#stubs">تخصيص القوالب</a></p>
             </section>
+
+            <h2 id="governance">حوكمة كود الذكاء الاصطناعي (الإصدار القادم)</h2>
+            <p>تشغيل <code>composer update</code> وحده لا يغيّر شيئًا وقت التشغيل: القيمة الافتراضية في إعدادات الحزمة هي <code>'strict' =&gt; false</code>. لتثبيت الحوكمة:</p>
+            <ol>
+                <li>أضِف حزم التطوير التي تحتاجها. المثبّت لا يشغّل <bdi>Composer</bdi> أبدًا ويرفض التنفيذ بدونها:
+<pre><code><span class="prompt">$ </span>composer require --dev larastan/larastan:^3 pestphp/pest:^4</code></pre></li>
+                <li>أعد تشغيل المثبّت. يُبقي نمطك، ويكتب الدليل والفحوص والخطافات، ويضبط <code>'strict' =&gt; true</code> في <code>config/blueprint.php</code>:
+<pre><code><span class="prompt">$ </span>php artisan engineering:install</code></pre></li>
+                <li>شغّل <code>composer check</code>. النماذج الصارمة تُفشل الآن الاختبارات التي تحمّل العلاقات تحميلًا كسولًا أو تقرأ سمات لم يخترها الاستعلام. أصلح الكود، لا الإعداد.</li>
+            </ol>
+            <p>هذا التثبيت يحل محل حزمة الوكلاء القديمة. احذف المجلد <code>laravel-engineering-blueprint/</code>، وروابط الحزمة القديمة في <code>.cursor/skills/</code>، وقواعدها في <code>.cursor/rules/</code>. يعرض المثبّت المجلد والروابط القديمة التي يجدها ولا يحذف شيئًا، والقائمة الكاملة في <code>UPGRADE.md</code> في المستودع. والأمر <code>make:crud --schema</code> يحتاج الآن إلى <code>composer require symfony/yaml</code>.</p>
 
             <h2 id="to-1-0">من 0.x إلى 1.0</h2>
             <p>معظم تطبيقات 0.x تُرقّى بلا تغييرات. افحص هذه النقاط:</p>
