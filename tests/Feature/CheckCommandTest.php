@@ -55,7 +55,7 @@ it('runs phpstan on the changed PHP files only', function () {
 
     $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
 
-    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--', 'app/Trip.php', 'app/New.php', 'app/Renamed.php']);
+    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--memory-limit=1G', '--', 'app/Trip.php', 'app/New.php', 'app/Renamed.php']);
 });
 
 it('passes paths relative to an app inside a larger repository', function () {
@@ -63,7 +63,36 @@ it('passes paths relative to an app inside a larger repository', function () {
 
     $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
 
-    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--', 'app/Trip.php']);
+    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--memory-limit=1G', '--', 'app/Trip.php']);
+});
+
+it('passes phpstan only the changed files under its paths', function () {
+    fakeSteps(" M app/Trip.php\0?? tests/Feature/TripTest.php\0 M routes/web.php\0 M config/app.php\0");
+
+    $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
+
+    expect(ranCommands()[3])->toBe(['vendor/bin/phpstan', 'analyse', '--no-progress', '--memory-limit=1G', '--', 'app/Trip.php']);
+});
+
+it('skips phpstan when only tests changed', function () {
+    fakeSteps("?? tests/Feature/TripTest.php\0 M tests/Pest.php\0");
+
+    $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
+
+    expect(array_slice(ranCommands(), 2))->toBe([
+        ['vendor/bin/pint', '--test', '--dirty'],
+        ['vendor/bin/pest', '--dirty'],
+    ]);
+});
+
+it('runs the steps without the variables artisan loaded from .env', function () {
+    file_put_contents(base_path('.env'), "APP_ENV=local\n# a comment\nSESSION_DRIVER=database\nexport DB_CONNECTION=sqlite\n");
+    fakeSteps(" M app/Trip.php\0");
+
+    $this->artisan('engineering:check', ['--dirty' => true])->assertExitCode(0);
+
+    Process::assertRan(fn (PendingProcess $process) => $process->command === ['vendor/bin/pest', '--dirty']
+        && $process->environment === ['APP_ENV' => false, 'SESSION_DRIVER' => false, 'DB_CONNECTION' => false]);
 });
 
 it('stops at the first failure with its exit code', function () {

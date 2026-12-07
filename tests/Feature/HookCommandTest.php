@@ -57,7 +57,19 @@ function hookInput(string $json): void
 
 function stopBlocks(): string
 {
-    return (string) @file_get_contents(test()->project.'/.ai/.stop-blocks');
+    return (string) strtok((string) @file_get_contents(test()->project.'/.ai/.stop-blocks'), "\n");
+}
+
+/** Blocks three failing stops in one chain, then lets the fourth through. */
+function escapeOnce(string $agent = 'claude'): void
+{
+    $chain = $agent === 'cursor' ? fn (int $stop) => json_encode(['status' => 'completed', 'loop_count' => $stop])
+        : fn (int $stop) => json_encode(['stop_hook_active' => $stop > 0]);
+
+    foreach (range(0, 3) as $stop) {
+        hookInput($chain($stop));
+        Artisan::call('engineering:hook', ['event' => 'stop', '--agent' => $agent]);
+    }
 }
 
 beforeEach(function () {
@@ -127,9 +139,81 @@ it('lets the 4th failure in a row through and resets the counter', function () {
     expect(stopBlocks())->toBe('3');
 
     $this->artisan('engineering:hook', ['event' => 'stop'])->assertExitCode(0);
-    expect(stopBlocks())->toBe('');
+    expect(stopBlocks())->toBe('0');
 
     $this->artisan('engineering:hook', ['event' => 'stop'])->assertExitCode(2);
+});
+
+it('lets an identical failure through at once in a new chain after the escape', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1, "FAILED tests/Feature/TripTest.php\nDuration: 0.41s");
+    escapeOnce();
+
+    fakeCheck(1, "FAILED tests/Feature/TripTest.php\nDuration: 1.37s");
+    hookInput('{"stop_hook_active": false}');
+    $exitCode = Artisan::call('engineering:hook', ['event' => 'stop']);
+    $answer = json_decode(Artisan::output(), true);
+
+    expect($exitCode)->toBe(0)
+        ->and($answer['systemMessage'])->toStartWith("Checks still failing, as when the agent last stopped after 3 blocked stops. The agent stopped anyway:\n")
+        ->and($answer['systemMessage'])->toContain('FAILED tests/Feature/TripTest.php');
+});
+
+it('blocks a different failure in a new chain after the escape', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1, 'FAILED tests/Feature/TripTest.php');
+    escapeOnce();
+
+    fakeCheck(1, 'FAILED tests/Feature/BookingTest.php');
+    hookInput('{"stop_hook_active": false}');
+
+    $this->artisan('engineering:hook', ['event' => 'stop'])->assertExitCode(2);
+});
+
+it('forgets the failure after a passing check', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1);
+    escapeOnce();
+
+    fakeCheck(0);
+    hookInput('{"stop_hook_active": false}');
+    $this->artisan('engineering:hook', ['event' => 'stop'])->assertExitCode(0);
+
+    fakeCheck(1);
+    $this->artisan('engineering:hook', ['event' => 'stop'])->assertExitCode(2);
+});
+
+it('lets Cursor stop at once on an identical failure in a new chain', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1);
+    escapeOnce('cursor');
+
+    hookInput('{"status": "completed", "loop_count": 0}');
+    Artisan::call('engineering:hook', ['event' => 'stop', '--agent' => 'cursor']);
+
+    expect(trim(Artisan::output()))->toBe('{}');
+});
+
+it('lets Cursor stop without a check when the run did not complete', function (string $status) {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1);
+    hookInput(json_encode(['status' => $status, 'loop_count' => 0]));
+
+    Artisan::call('engineering:hook', ['event' => 'stop', '--agent' => 'cursor']);
+
+    expect(trim(Artisan::output()))->toBe('{}')->and(checkRuns())->toBe(0);
+})->with(['aborted', 'error']);
+
+it('starts a new Cursor chain when loop_count is 0', function () {
+    fakeGitAndPint(" M app/Trip.php\0");
+    fakeCheck(1);
+    File::ensureDirectoryExists($this->project.'/.ai');
+    file_put_contents($this->project.'/.ai/.stop-blocks', '3');
+    hookInput('{"status": "completed", "loop_count": 0}');
+
+    Artisan::call('engineering:hook', ['event' => 'stop', '--agent' => 'cursor']);
+
+    expect(Artisan::output())->toContain('followup_message')->and(stopBlocks())->toBe('1');
 });
 
 it('tells the user when the 4th failing stop is let through', function () {

@@ -6,7 +6,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "php artisan engineering:hook format"
+                        "command": "php \"$CLAUDE_PROJECT_DIR\"/artisan engineering:hook format"
                     }
                 ]
             }
@@ -16,7 +16,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "php artisan engineering:hook stop",
+                        "command": "php \"$CLAUDE_PROJECT_DIR\"/artisan engineering:hook stop",
                         "timeout": 150
                     }
                 ]

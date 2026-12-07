@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Best\Blueprint\Console;
 
+use Best\Blueprint\Governance\Agent;
 use Best\Blueprint\Governance\CommitMessage;
 use Best\Blueprint\Governance\DirtyCheck;
 use Best\Blueprint\Governance\EditedFile;
 use Best\Blueprint\Governance\Stdin;
 use Best\Blueprint\Governance\StopGate;
+use Best\Blueprint\Governance\StopVerdict;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -16,8 +18,6 @@ use Throwable;
 
 class HookCommand extends Command
 {
-    private const AGENTS = ['claude', 'cursor'];
-
     private const EVENTS = ['stop', 'format', 'commit-msg'];
 
     protected $signature = 'engineering:hook
@@ -32,7 +32,7 @@ class HookCommand extends Command
         $agent = (string) $this->option('agent');
         $event = (string) $this->argument('event');
 
-        if (! in_array($agent, self::AGENTS, true) || ! in_array($event, self::EVENTS, true)) {
+        if (! in_array($agent, self::agents(), true) || ! in_array($event, self::EVENTS, true)) {
             $this->stderr('Usage: engineering:hook stop|format|commit-msg [file] [--agent=claude|cursor]');
 
             return self::FAILURE;
@@ -45,19 +45,31 @@ class HookCommand extends Command
         };
     }
 
+    /** @return list<string> the agents that have hooks */
+    private static function agents(): array
+    {
+        return array_values(array_map(
+            fn (Agent $agent): string => $agent->value,
+            array_filter(Agent::cases(), fn (Agent $agent): bool => $agent->hooks() !== []),
+        ));
+    }
+
     /** @param array<string, mixed> $input */
     private function stop(string $agent, array $input): int
     {
-        $gate = new StopGate(base_path('.ai/.stop-blocks'));
-
-        if ($agent === 'claude' && ($input['stop_hook_active'] ?? false) !== true) {
-            $gate->reset();
+        if ($agent === 'cursor' && ($input['status'] ?? 'completed') !== 'completed') {
+            return $this->allowStop($agent, StopVerdict::Allow);
         }
 
-        $failure = DirtyCheck::failure(base_path());
+        $newChain = $agent === 'cursor'
+            ? ($input['loop_count'] ?? null) === 0
+            : ($input['stop_hook_active'] ?? false) !== true;
 
-        if ($gate->decide($failure === null)) {
-            return $this->allowStop($agent, $failure);
+        $failure = DirtyCheck::failure(base_path());
+        $verdict = (new StopGate(base_path('.ai/.stop-blocks')))->decide($failure, $newChain);
+
+        if ($verdict !== StopVerdict::Block) {
+            return $this->allowStop($agent, $verdict, $failure);
         }
 
         $message = ltrim($failure."\n\nFix these, then finish.");
@@ -73,12 +85,15 @@ class HookCommand extends Command
         return 2;
     }
 
-    private function allowStop(string $agent, ?string $failure = null): int
+    private function allowStop(string $agent, StopVerdict $verdict, ?string $failure = null): int
     {
         if ($agent === 'cursor') {
             $this->output->writeln('{}', OutputInterface::OUTPUT_RAW);
         } elseif ($failure !== null) {
-            $this->json(['systemMessage' => "Checks still failing after 3 blocked stops. The agent stopped anyway:\n{$failure}"]);
+            $why = $verdict === StopVerdict::Repeat
+                ? 'Checks still failing, as when the agent last stopped after 3 blocked stops.'
+                : 'Checks still failing after 3 blocked stops.';
+            $this->json(['systemMessage' => "{$why} The agent stopped anyway:\n{$failure}"]);
         }
 
         return self::SUCCESS;

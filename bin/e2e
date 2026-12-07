@@ -203,6 +203,30 @@ expect_output() {
   log "  ✓ $* fails: $message"
 }
 
+# The Stop hook's check analyses app code only: a Pest test Larastan rejects is left to Pest.
+dirty_check() {
+  local app="$1"
+  mkdir -p "$app/app/Support"
+  cat >"$app/tests/Feature/UpTest.php" <<'PHP'
+<?php
+
+it('answers the health check', function () {
+    $this->getJson('/up')->assertOk();
+});
+PHP
+  greeting() {
+    printf '<?php\n\nnamespace App\\Support;\n\nfinal class Greeting\n{\n    public function text(string $name): string\n    {\n        return %s;\n    }\n}\n' "$1" >"$app/app/Support/Greeting.php"
+  }
+  greeting '"Hello {$name}"'
+  local status=0
+  expect_output "$app" 'TestCall::getJson()' vendor/bin/phpstan analyse --no-progress --memory-limit=1G tests/Feature/UpTest.php || status=1
+  [[ "$status" == 0 ]] && { run "$app" composer check:dirty || status=1; }
+  greeting 'strlen($name)'
+  [[ "$status" == 0 ]] && { expect_output "$app" 'should return string but returns int' composer check:dirty || status=1; }
+  rm -rf "$app/app/Support" "$app/tests/Feature/UpTest.php"
+  return "$status"
+}
+
 workflows() { (cd "$1" && find .github -type f ! -name blueprint.yml ! -name pull_request_template.md -exec shasum {} + 2>/dev/null | sort); }
 
 profile_governance() {
@@ -225,6 +249,8 @@ profile_governance() {
   run "$app" composer check || return 1
   run "$app" git add -A || return 1
   run "$app" git commit -q -m "chore: install the blueprint governance" || return 1
+
+  dirty_check "$app" || return 1
 
   rejects "$app" 'Attempted to lazy load [posts]' tests/Feature/LazyPostsTest.php "$(cat <<'PHP'
 <?php

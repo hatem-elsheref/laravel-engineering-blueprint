@@ -115,7 +115,7 @@ Old kit installs (a `laravel-engineering-blueprint/` folder, or symlinked `.curs
 | Larastan level 6 | Type errors, undefined methods | `composer check`, CI |
 | Pint | Style | `composer check`, CI; the agent hook formats each edited file |
 | `engineering:pr-size --base=<ref>` | More than 300 counted lines or 10 counted files against the base; prints the count, the limit and the counted files | CI; `build-feature` before each commit |
-| `engineering:check [--dirty]` | Pint, Larastan and Pest on the changed files (`--dirty`), or `composer check` | Agent Stop hook (`--dirty`) |
+| `engineering:check [--dirty]` | Pint, Larastan and Pest on the changed files (`--dirty`; Larastan only on those under its configured paths), or `composer check` | Agent Stop hook (`--dirty`) |
 | `commit-msg` hook | Message format | git |
 
 `tests/Arch/StandardTest.php`:
@@ -140,14 +140,16 @@ Composer scripts:
 | Script | Runs |
 |--------|------|
 | `check` | `pint --test`, `phpstan`, `pest --parallel` |
-| `check:dirty` | `php artisan engineering:check --dirty`: Pint and Larastan on the changed PHP files, then `pest --dirty`, within 120 s |
+| `check:dirty` | `php artisan engineering:check --dirty`: Pint on the changed PHP files, Larastan on those under its configured paths, then `pest --dirty`, within 120 s |
 | `pr-size` | `php artisan engineering:pr-size` |
 
 `engineering:check`:
 
-- `--dirty` runs `vendor/bin/pint --test --dirty`, then `vendor/bin/phpstan analyse --no-progress <changed .php files>`, then `vendor/bin/pest --dirty`. Larastan is skipped when no PHP file changed.
+- `--dirty` runs `vendor/bin/pint --test --dirty`, then `vendor/bin/phpstan analyse --no-progress --memory-limit=1G <changed .php files>`, then `vendor/bin/pest --dirty`.
+- Larastan gets only the changed files under the `paths:` of the app's `phpstan.neon`, or of `phpstan.neon.dist` when there is no `phpstan.neon`, or under `app/` when neither lists paths. This is what `composer check` analyses, so a changed Pest test, route or config file is never sent to Larastan. Larastan is skipped when no such file changed.
 - Changed files come from `git status --porcelain -z`, untracked files included. They are passed to Larastan after `--`. A renamed file is checked under its new path. Deleted files are never passed on. Paths are relative to the app, so an app inside a larger repository works.
 - Without `--dirty` it runs `composer check`.
+- The steps run without the variables artisan loaded from `.env`, as `artisan test` does, so `phpunit.xml`'s `<env>` applies to Pest as it does when Pest runs on its own.
 - It stops at the first failing step and exits with that step's code. `--dirty` has 120 s in total; the full check has no timeout. Running out prints the step's output so far, then `Check timed out after 120 s.`, and exits 1. A `git` failure prints `git failed: <message>` and exits 1.
 
 `composer check` on an empty app finishes in under 30 s.
@@ -169,17 +171,20 @@ The Stop hook is light. The full `composer check` and `composer pr-size` run in 
 
 Claude Code (`.claude/settings.json`):
 
-- `PostToolUse` with matcher `Edit|Write|MultiEdit` runs `php artisan engineering:hook format`. It formats the edited file with Pint when it is a `*.php` file inside the project and not under `vendor/`, `node_modules/` or `storage/`, and always exits 0.
-- `Stop` runs `php artisan engineering:hook stop`:
+- The commands run `php "$CLAUDE_PROJECT_DIR"/artisan engineering:hook …`, so they work whatever directory the agent is in.
+- `PostToolUse` with matcher `Edit|Write|MultiEdit` runs `engineering:hook format`. It formats the edited file with Pint when it is a `*.php` file inside the project and not under `vendor/`, `node_modules/` or `storage/`, and always exits 0.
+- `Stop` runs `engineering:hook stop`:
   - With no PHP changes in `git status --porcelain`, the stop is allowed.
   - Otherwise it runs `engineering:check --dirty` (what `composer check:dirty` runs). When that fails, the stop is blocked (exit 2) with the last 60 lines of output and `Fix these, then finish.` on stderr.
   - After 3 blocked stops in a row, the next stop is let through and the counter in `.ai/.stop-blocks` resets. The hook exits 0 and prints only `{"systemMessage": "Checks still failing after 3 blocked stops. The agent stopped anyway:\n<last 60 lines>"}`, which Claude Code shows to the user. The agent must then report the failure. A passing check also resets the counter.
   - Parallel agent sessions in one checkout share `.ai/.stop-blocks`; there is no lock.
   - The Stop entry has `"timeout": 150`, above the check's 120 s budget.
   - Claude sends `stop_hook_active: false` when a new stop chain starts. The counter is reset first, so blocks from an earlier chain never count.
+  - When the 4th stop is let through, a hash of the failing output (timings left out) is kept in `.ai/.stop-blocks` next to the counter. A new chain that fails with the same output is let through at once, with `{"systemMessage": "Checks still failing, as when the agent last stopped after 3 blocked stops. The agent stopped anyway:\n<last 60 lines>"}`, so an unrelated failure does not cost 3 blocked stops on every turn. A different failure is blocked as usual, and a passing check clears the hash.
   - When `git` itself fails, the stop is allowed.
+  - When the app cannot boot, `php artisan` exits with an error other than 2 and the hook does not block; the full `composer check` and CI catch it.
 
-Cursor (`.cursor/hooks.json`, version 1): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking, and with `{}` when the stop is allowed, including the 4th failing stop in a row (Cursor has no known user-visible field, and `followup_message` would restart the agent). It always exits 0. Its `stop` entry also has `"timeout": 150`. The format hook reads `file_path` with `--agent=cursor`, and `tool_input.file_path` for Claude. Pint gets the real path only when it is a `*.php` file inside the project and outside `vendor/`, `node_modules/` and `storage/`; symlinks out of the project are refused.
+Cursor (`.cursor/hooks.json`, version 1, commands `php artisan …`): `afterFileEdit` runs the format hook. `stop` runs `engineering:hook stop --agent=cursor`, which answers with `{"followup_message": "<the same text>"}` instead of blocking, and with `{}` when the stop is allowed, including the 4th failing stop in a row and an identical failure in a new chain (Cursor has no known user-visible field, and `followup_message` would restart the agent). It always exits 0. It checks only when the input `status` is `completed` (or missing); `aborted` and `error` get `{}` at once. `loop_count: 0` starts a new chain, as `stop_hook_active: false` does for Claude. Its `stop` entry also has `"timeout": 150`. The format hook reads `file_path` with `--agent=cursor`, and `tool_input.file_path` for Claude. Pint gets the real path only when it is a `*.php` file inside the project and outside `vendor/`, `node_modules/` and `storage/`; symlinks out of the project are refused.
 
 Codex, Gemini and Copilot have no hooks. The guide tells them to run `composer check` and `composer pr-size` before they report done.
 
@@ -237,4 +242,4 @@ Package tests (Pest) prove that:
 - the hooks give the documented exit codes, including the 3-block escape;
 - `engineering:pr-size` counts and excludes as specified.
 
-`bin/e2e` runs governance on a fresh app: `composer check` passes after install; a planted lazy load, `DB::table` in a controller, `dd()` and non-final Action each fail it; a 400-line change fails `engineering:pr-size`; a bad commit message is rejected.
+`bin/e2e` runs governance on a fresh app: `composer check` passes after install; a planted lazy load, `DB::table` in a controller, `dd()` and non-final Action each fail it; a 400-line change fails `engineering:pr-size`; a bad commit message is rejected. With an uncommitted Pest test that Larastan rejects, `composer check:dirty` passes, and a type error planted in `app/` fails it.

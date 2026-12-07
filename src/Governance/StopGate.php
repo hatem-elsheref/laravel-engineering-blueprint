@@ -4,48 +4,76 @@ declare(strict_types=1);
 
 namespace Best\Blueprint\Governance;
 
+/**
+ * Counts blocked stops in a chain and remembers the failure the last escape let through,
+ * so a new chain that meets the same failure is not blocked three times again.
+ */
 final class StopGate
 {
     private const BLOCKS = 3;
 
-    public function __construct(private readonly string $counterPath) {}
+    public function __construct(private readonly string $path) {}
 
-    public function decide(bool $checkPassed): bool
+    public function decide(?string $failure, bool $newChain): StopVerdict
     {
-        if ($checkPassed) {
-            $this->reset();
+        if ($failure === null) {
+            $this->clear();
 
-            return true;
+            return StopVerdict::Allow;
         }
 
-        $blocks = $this->blocks() + 1;
+        [$blocks, $escaped] = $this->read();
+        $hash = self::hash($failure);
 
-        if ($blocks > self::BLOCKS) {
-            $this->reset();
+        if ($newChain) {
+            $blocks = 0;
 
-            return true;
+            if ($escaped === $hash) {
+                $this->write(0, $escaped);
+
+                return StopVerdict::Repeat;
+            }
         }
 
-        if (! is_dir(dirname($this->counterPath))) {
-            mkdir(dirname($this->counterPath), 0755, true);
+        if (++$blocks > self::BLOCKS) {
+            $this->write(0, $hash);
+
+            return StopVerdict::Escape;
         }
 
-        file_put_contents($this->counterPath, (string) $blocks);
+        $this->write($blocks, $escaped);
 
-        return false;
+        return StopVerdict::Block;
     }
 
-    public function reset(): void
+    /** Timings change on every run, so they are left out. */
+    private static function hash(string $failure): string
     {
-        if (is_file($this->counterPath)) {
-            unlink($this->counterPath);
-        }
+        return hash('xxh128', (string) preg_replace('/\d+(\.\d+)?\s?m?s\b/', '', $failure));
     }
 
-    private function blocks(): int
+    /** @return array{0: int, 1: string} */
+    private function read(): array
     {
-        $stored = is_file($this->counterPath) ? trim((string) file_get_contents($this->counterPath)) : '';
+        $lines = is_file($this->path) ? explode("\n", (string) file_get_contents($this->path)) : [];
+        $blocks = trim($lines[0] ?? '');
 
-        return ctype_digit($stored) ? (int) $stored : 0;
+        return [ctype_digit($blocks) ? (int) $blocks : 0, trim($lines[1] ?? '')];
+    }
+
+    private function write(int $blocks, string $escaped): void
+    {
+        if (! is_dir(dirname($this->path))) {
+            mkdir(dirname($this->path), 0755, true);
+        }
+
+        file_put_contents($this->path, rtrim($blocks."\n".$escaped)."\n");
+    }
+
+    private function clear(): void
+    {
+        if (is_file($this->path)) {
+            unlink($this->path);
+        }
     }
 }

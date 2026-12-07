@@ -25,7 +25,7 @@ it('runs the installed checks in every e2e profile', function () {
     $source = file_get_contents(__DIR__.'/../../bin/e2e');
 
     expect($source)->not->toContain('php artisan test')
-        ->and(substr_count($source, 'run "$app" composer check'))->toBe(5)
+        ->and(substr_count($source, 'run "$app" composer check |'))->toBe(5)
         ->and(substr_count($source, '"${GOVERNANCE[@]}"'))->toBe(substr_count($source, 'engineering:install --profile=') - 1)
         ->and($source)->toContain('GOVERNANCE=(--agents=claude,cursor --no-git-hooks -n)')
         ->and($source)->toContain('profile_governance()');
@@ -37,6 +37,7 @@ it('checks what the governance e2e profile rejects by its message', function () 
     expect($source)->toContain("expect_output \"\$app\" 'Too large: split this into smaller PRs.' php artisan engineering:pr-size --base=main")
         ->toContain("expect_output \"\$app\" 'Subject must look like' git commit -q -m \"Added stuff\"")
         ->toContain('.github/workflows/ci.yml')
+        ->toContain("expect_output \"\$app\" 'should return string but returns int' composer check:dirty")
         ->toContain('leb-e2e-last.log');
 });
 

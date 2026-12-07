@@ -6,6 +6,10 @@ namespace Best\Blueprint\Console;
 
 use Best\Blueprint\Governance\ChangedFiles;
 use Best\Blueprint\Governance\GitFailed;
+use Best\Blueprint\Governance\PhpstanPaths;
+use Dotenv\Exception\InvalidFileException;
+use Dotenv\Parser\Entry;
+use Dotenv\Parser\Parser;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
@@ -17,7 +21,7 @@ class CheckCommand extends Command
     private const BUDGET = 120;
 
     protected $signature = 'engineering:check
-        {--dirty : Check only the changed files: Pint, Larastan on changed PHP files, pest --dirty}';
+        {--dirty : Check only the changed files: Pint, Larastan on the changed files it analyses, pest --dirty}';
 
     protected $description = 'Run the project checks (composer check), or only those for the changed files';
 
@@ -55,11 +59,11 @@ class CheckCommand extends Command
             return [['composer', 'check']];
         }
 
-        $files = ChangedFiles::php(base_path());
+        $files = PhpstanPaths::keep(base_path(), ChangedFiles::php(base_path()));
         $steps = [['vendor/bin/pint', '--test', '--dirty']];
 
         if ($files !== []) {
-            $steps[] = ['vendor/bin/phpstan', 'analyse', '--no-progress', '--', ...$files];
+            $steps[] = ['vendor/bin/phpstan', 'analyse', '--no-progress', '--memory-limit=1G', '--', ...$files];
         }
 
         $steps[] = ['vendor/bin/pest', '--dirty'];
@@ -70,7 +74,7 @@ class CheckCommand extends Command
     /** @param list<string> $command */
     private function runStep(array $command): int
     {
-        $pending = Process::path(base_path())->forever();
+        $pending = Process::path(base_path())->env($this->dotenvCleared())->forever();
 
         if ($this->option('dirty')) {
             $left = (int) ceil(self::BUDGET - (microtime(true) - $this->startedAt));
@@ -86,6 +90,29 @@ class CheckCommand extends Command
         $this->writeOutput($process);
 
         return $process->exitCode() ?? 1;
+    }
+
+    /**
+     * Artisan loaded .env into the environment the steps inherit, where it would beat phpunit.xml's <env>.
+     * Clears those names for the steps, as `artisan test` does.
+     *
+     * @return array<string, false>
+     */
+    private function dotenvCleared(): array
+    {
+        $file = $this->laravel->environmentFilePath();
+
+        if (! is_file($file)) {
+            return [];
+        }
+
+        try {
+            $entries = (new Parser)->parse((string) file_get_contents($file));
+        } catch (InvalidFileException) {
+            return [];
+        }
+
+        return array_fill_keys(array_map(fn (Entry $entry): string => $entry->getName(), $entries), false);
     }
 
     private function writeOutput(ProcessResult $process): void

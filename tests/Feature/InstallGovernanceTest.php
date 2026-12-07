@@ -122,8 +122,8 @@ it('keeps a Boost AGENTS.md and settings.json and adds our block and hooks once 
         ->and(substr_count($agents, '<!-- blueprint:start -->'))->toBe(1)
         ->and($agents)->toContain('# Code standard')
         ->and($settings)->toContain('boost stop')
-        ->and(substr_count($settings, 'php artisan engineering:hook stop'))->toBe(1)
-        ->and(substr_count($settings, 'php artisan engineering:hook format'))->toBe(1)
+        ->and(substr_count($settings, 'php \\"$CLAUDE_PROJECT_DIR\\"/artisan engineering:hook stop'))->toBe(1)
+        ->and(substr_count($settings, 'php \\"$CLAUDE_PROJECT_DIR\\"/artisan engineering:hook format'))->toBe(1)
         ->and([$agents, $settings])->toBe($once);
 });
 

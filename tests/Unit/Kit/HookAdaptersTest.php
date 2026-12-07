@@ -9,8 +9,8 @@ it('wires the Claude hooks to engineering:hook', function () {
     $settings = json_decode((string) file_get_contents(kitFile('adapters/claude-settings.json')), true, flags: JSON_THROW_ON_ERROR);
 
     expect($settings['hooks']['PostToolUse'][0]['matcher'])->toBe('Edit|Write|MultiEdit')
-        ->and($settings['hooks']['PostToolUse'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php artisan engineering:hook format'])
-        ->and($settings['hooks']['Stop'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php artisan engineering:hook stop', 'timeout' => 150]);
+        ->and($settings['hooks']['PostToolUse'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php "$CLAUDE_PROJECT_DIR"/artisan engineering:hook format'])
+        ->and($settings['hooks']['Stop'][0]['hooks'][0])->toBe(['type' => 'command', 'command' => 'php "$CLAUDE_PROJECT_DIR"/artisan engineering:hook stop', 'timeout' => 150]);
 });
 
 it('wires the Cursor hooks to engineering:hook', function () {
