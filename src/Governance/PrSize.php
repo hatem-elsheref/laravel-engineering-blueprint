@@ -46,7 +46,7 @@ final class PrSize
     /** @return array<string, int> */
     private function trackedChanges(string $mergeBase): array
     {
-        $parts = explode("\0", (string) $this->git(['diff', '--numstat', '-z', '-M', $mergeBase]));
+        $parts = explode("\0", $this->gitOrFail(['diff', '--numstat', '-z', '-M', $mergeBase]));
         $changes = [];
 
         for ($index = 0; $index < count($parts); $index++) {
@@ -70,18 +70,36 @@ final class PrSize
     /** @return list<string> */
     private function untracked(): array
     {
-        return array_values(array_filter(explode("\0", (string) $this->git(['ls-files', '--others', '--exclude-standard', '-z']))));
+        return array_values(array_filter(explode("\0", $this->gitOrFail(['ls-files', '--others', '--exclude-standard', '-z']))));
     }
 
     private function untrackedLines(string $path): int
     {
-        $contents = @file_get_contents($this->root.'/'.$path);
+        $handle = @fopen($this->root.'/'.$path, 'rb');
 
-        if ($contents === false || $contents === '' || str_contains(substr($contents, 0, 8000), "\0")) {
+        if ($handle === false) {
             return 0;
         }
 
-        return substr_count($contents, "\n") + (str_ends_with($contents, "\n") ? 0 : 1);
+        $lines = 0;
+        $last = '';
+        $first = true;
+
+        while (($chunk = fread($handle, 8192)) !== false && $chunk !== '') {
+            if ($first && str_contains(substr($chunk, 0, 8000), "\0")) {
+                fclose($handle);
+
+                return 0;
+            }
+
+            $first = false;
+            $lines += substr_count($chunk, "\n");
+            $last = $chunk[strlen($chunk) - 1];
+        }
+
+        fclose($handle);
+
+        return $lines + ($last !== '' && $last !== "\n" ? 1 : 0);
     }
 
     private function excluded(string $path): bool
@@ -96,11 +114,33 @@ final class PrSize
     }
 
     /** @param list<string> $arguments */
+    private function gitOrFail(array $arguments): string
+    {
+        $process = $this->run($arguments);
+
+        if (! $process->isSuccessful()) {
+            $message = trim(strtok(trim($process->getErrorOutput()), "\n") ?: 'exit '.$process->getExitCode());
+
+            throw new GitFailed($message);
+        }
+
+        return $process->getOutput();
+    }
+
+    /** @param list<string> $arguments */
     private function git(array $arguments): ?string
+    {
+        $process = $this->run($arguments);
+
+        return $process->isSuccessful() ? $process->getOutput() : null;
+    }
+
+    /** @param list<string> $arguments */
+    private function run(array $arguments): Process
     {
         $process = new Process(['git', ...$arguments], $this->root);
         $process->run();
 
-        return $process->isSuccessful() ? $process->getOutput() : null;
+        return $process;
     }
 }

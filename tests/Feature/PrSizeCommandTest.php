@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Best\Blueprint\Governance\GitFailed;
 use Best\Blueprint\Governance\PrSize;
 use Best\Blueprint\Governance\UnknownBase;
 use Illuminate\Support\Facades\File;
@@ -164,3 +165,76 @@ it('refuses limits that are not positive integers', function (string $option, st
         ->expectsOutput("The {$option} option must be a positive integer.")
         ->assertExitCode(2);
 })->with([['--lines', '0'], ['--lines', 'abc'], ['--files', '-3']]);
+
+it('prints English output whatever the locale', function (): void {
+    app()->setLocale('ar');
+    put($this->repo, 'app/Big.php', numberedLines(301));
+
+    $this->artisan('engineering:pr-size', ['--base' => 'main'])
+        ->expectsOutput('PR size: 301 lines, 1 files (limit 300 / 10).')
+        ->expectsOutput('Too large: split this into smaller PRs.')
+        ->assertExitCode(1);
+
+    app()->setLocale('en');
+});
+
+it('fails with exit 2 when git fails after the base check', function (): void {
+    put($this->repo, 'app/One.php', "x\n");
+    git($this->repo, 'config', 'diff.renameLimit', 'not-a-number');
+
+    $this->artisan('engineering:pr-size', ['--base' => 'main'])
+        ->expectsOutputToContain('git failed: ')
+        ->assertExitCode(2);
+
+    expect(fn () => (new PrSize($this->repo, []))->measure('main'))->toThrow(GitFailed::class);
+});
+
+it('excludes nested lang json and lock files', function (): void {
+    put($this->repo, 'lang/vendor/pkg/ar.json', numberedLines(50));
+    put($this->repo, 'packages/x/composer.lock', numberedLines(50));
+    put($this->repo, 'app/One.php', "x\n");
+
+    $measured = (new PrSize($this->repo, ['*.lock', 'lang/*.json']))->measure('main');
+
+    expect($measured['files'])->toBe(['app/One.php']);
+});
+
+it('counts an unstaged deletion by its deleted lines', function (): void {
+    put($this->repo, 'app/Gone.php', numberedLines(12));
+    git($this->repo, 'add', '-A');
+    git($this->repo, 'commit', '-q', '-m', 'feat: gone');
+    git($this->repo, 'branch', '-f', 'base', 'topic');
+    unlink($this->repo.'/app/Gone.php');
+
+    expect((new PrSize($this->repo, []))->measure('base'))->toBe(['lines' => 12, 'files' => ['app/Gone.php']]);
+});
+
+it('counts a staged rename with an edit once', function (): void {
+    put($this->repo, 'app/Old.php', numberedLines(40));
+    git($this->repo, 'add', '-A');
+    git($this->repo, 'commit', '-q', '-m', 'feat: old');
+    git($this->repo, 'branch', '-f', 'base', 'topic');
+    git($this->repo, 'mv', 'app/Old.php', 'app/New.php');
+    put($this->repo, 'app/New.php', numberedLines(40)."extra\n");
+    git($this->repo, 'add', '-A');
+
+    expect((new PrSize($this->repo, []))->measure('base'))->toBe(['lines' => 1, 'files' => ['app/New.php']]);
+});
+
+it('counts paths with spaces and unicode', function (): void {
+    put($this->repo, 'app/with space.php', "a\n");
+    put($this->repo, 'app/ملف.php', "b\n");
+    put($this->repo, 'app/café.php', "c\n");
+    git($this->repo, 'add', 'app/café.php');
+
+    $measured = (new PrSize($this->repo, []))->measure('main');
+
+    expect($measured['lines'])->toBe(3)
+        ->and($measured['files'])->toEqualCanonicalizing(['app/with space.php', 'app/ملف.php', 'app/café.php']);
+});
+
+it('counts a large untracked file by streaming', function (): void {
+    put($this->repo, 'big.log', str_repeat("line\n", 5000).'tail');
+
+    expect((new PrSize($this->repo, []))->measure('main')['lines'])->toBe(5001);
+});

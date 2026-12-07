@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Best\Blueprint\Console;
 
+use Best\Blueprint\Governance\GitFailed;
 use Best\Blueprint\Governance\PrSize;
 use Best\Blueprint\Governance\UnknownBase;
 use Illuminate\Console\Command;
@@ -31,23 +32,22 @@ class PrSizeCommand extends Command
         try {
             $size = (new PrSize(base_path(), (array) config('blueprint.pr_size.exclude', [])))->measure($base);
         } catch (UnknownBase) {
-            $this->error(__('Base :ref not found. Fetch it or pass --base.', ['ref' => $base]));
+            $this->error("Base {$base} not found. Fetch it or pass --base.");
+
+            return 2;
+        } catch (GitFailed $failure) {
+            $this->error('git failed: '.$failure->getMessage());
 
             return 2;
         }
 
-        $this->line(__('PR size: :lines lines, :files files (limit :line_limit / :file_limit).', [
-            'lines' => $size['lines'],
-            'files' => count($size['files']),
-            'line_limit' => $lineLimit,
-            'file_limit' => $fileLimit,
-        ]));
+        $this->line(sprintf('PR size: %d lines, %d files (limit %d / %d).', $size['lines'], count($size['files']), $lineLimit, $fileLimit));
 
         if ($size['lines'] <= $lineLimit && count($size['files']) <= $fileLimit) {
             return self::SUCCESS;
         }
 
-        $this->line(__('Too large: split this into smaller PRs.'));
+        $this->line('Too large: split this into smaller PRs.');
 
         foreach ($size['files'] as $path) {
             $this->line('  '.$path);
@@ -65,7 +65,7 @@ class PrSizeCommand extends Command
         }
 
         if (! ctype_digit((string) $given) || (int) $given < 1) {
-            $this->error(__('The --:option option must be a positive integer.', ['option' => $name]));
+            $this->error("The --{$name} option must be a positive integer.");
 
             return null;
         }
