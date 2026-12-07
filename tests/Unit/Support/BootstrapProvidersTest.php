@@ -70,3 +70,16 @@ it('finds a provider whether it is imported or written in full', function (): vo
         ->and(BootstrapProviders::has('App\Modules\Shop\Provider', $this->path))->toBeTrue()
         ->and(BootstrapProviders::has('App\Modules\Billing\Provider', $this->path))->toBeFalse();
 });
+
+it('leaves the file alone when the provider is already registered', function (): void {
+    $source = "<?php\n\n// Registered by hand.\nreturn [\n    App\\Providers\\AppServiceProvider::class,\n    ...require __DIR__.'/extra.php',\n];\n";
+    file_put_contents($this->path, $source);
+    file_put_contents(dirname($this->path).'/extra.php', "<?php\n\nreturn [App\\Modules\\Shop\\Provider::class];\n");
+
+    try {
+        expect(BootstrapProviders::add('App\Modules\Shop\Provider', $this->path))->toBeTrue()
+            ->and(file_get_contents($this->path))->toBe($source);
+    } finally {
+        unlink(dirname($this->path).'/extra.php');
+    }
+});

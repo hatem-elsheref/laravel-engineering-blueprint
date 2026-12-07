@@ -395,7 +395,8 @@ final class EntitySchemaLoader
             'string', 'text', 'int', 'float', 'bool', 'array' => new CrudField(
                 property: $property,
                 column: $column,
-                type: ($nullable ? '?' : '').$type,
+                // text is a column type; in PHP it is a string.
+                type: ($nullable ? '?' : '').($type === 'text' ? 'string' : $type),
                 nullable: $nullable,
                 import: null,
                 extendedKind: $type === 'text' ? 'text' : null,

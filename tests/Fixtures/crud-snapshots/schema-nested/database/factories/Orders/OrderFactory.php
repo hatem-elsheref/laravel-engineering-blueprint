@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories\Orders;
 
+use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Models\Order;
 use Illuminate\Database\Eloquent\Factories\Factory;
 

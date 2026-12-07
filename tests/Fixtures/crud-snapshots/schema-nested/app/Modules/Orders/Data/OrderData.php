@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Orders\Data;
 
+use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Orders\Requests\StoreOrderRequest;
 use App\Modules\Orders\Requests\UpdateOrderRequest;
 
@@ -16,7 +17,7 @@ final readonly class OrderData
         public string $name,
         public int $quantity,
         public array $tags,
-        public ?text $note,
+        public ?string $note,
         public float $total,
         public OrderStatus $status,
     ) {}

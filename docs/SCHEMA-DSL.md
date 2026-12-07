@@ -6,6 +6,8 @@ Use a YAML file instead of `--fields=` when you need enums, foreign keys, decima
 php artisan make:crud Orders Order --schema=orders/order.yaml
 ```
 
+`--schema` needs `symfony/yaml`, which a fresh Laravel app does not have. Without it the command refuses with `--schema needs symfony/yaml. Run: composer require symfony/yaml`.
+
 Paths are resolved in order: absolute path, path relative to the app root, then under each directory in `config('blueprint.schema_paths')` (default: `schemas/`).
 
 Do **not** combine `--schema` and `--fields`. When adding `--api` or `--web` to an existing CRUD, omit `--schema` (fields are read from the existing `*Data` class).

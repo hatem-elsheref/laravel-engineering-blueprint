@@ -40,7 +40,7 @@ it('generates the same schema and nested crud as before', function () {
     $before = crudOutputFiles();
 
     // As in an app, generated models autoload, so a foreign key gets Parent::factory().
-    spl_autoload_register(function (string $class): void {
+    $autoload = function (string $class): void {
         $roots = ['App\\Modules\\Orders\\' => app_path('Modules/Orders/'), 'Database\\Factories\\Orders\\' => database_path('factories/Orders/')];
 
         foreach ($roots as $prefix => $dir) {
@@ -50,7 +50,8 @@ it('generates the same schema and nested crud as before', function () {
                 require_once $file;
             }
         }
-    });
+    };
+    spl_autoload_register($autoload);
 
     $this->artisan('make:module', ['name' => 'Orders', '--api' => true])->assertExitCode(0);
     $this->artisan('make:crud', [
@@ -73,6 +74,8 @@ it('generates the same schema and nested crud as before', function () {
         '--open-policy' => true,
         '--api-envelope' => true,
     ])->assertExitCode(0);
+
+    spl_autoload_unregister($autoload);
 
     assertCrudSnapshot('schema-nested', $before);
 });

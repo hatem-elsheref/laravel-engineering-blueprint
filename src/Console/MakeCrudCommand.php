@@ -31,6 +31,7 @@ use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use ReflectionClass;
+use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
 class MakeCrudCommand extends Command
@@ -84,6 +85,10 @@ class MakeCrudCommand extends Command
 
         if ($this->option('schema') !== null && $this->option('fields') !== null) {
             return $this->refuse('Use --schema or --fields, not both.');
+        }
+
+        if ($this->option('schema') !== null && ! class_exists(Yaml::class)) {
+            return $this->refuse('--schema needs symfony/yaml. Run: composer require symfony/yaml');
         }
 
         $names = CrudNames::for(
@@ -777,7 +782,7 @@ class MakeCrudCommand extends Command
                 'migrationExtras' => $this->migrationExtras($schemaMeta, $fields),
             ]),
             $paths['factory'] => $render('factory.stub', "Database\\Factories\\{$names->module}", [
-                $model, 'Illuminate\\Database\\Eloquent\\Factories\\Factory', ...$date, ...$user, ...array_keys($relatedFactories),
+                $model, 'Illuminate\\Database\\Eloquent\\Factories\\Factory', ...$date, ...$enumImports, ...$user, ...array_keys($relatedFactories),
             ], [
                 'definition' => ($owner?->factoryLine() ?? '').$this->lines($fields, fn (CrudField $f) => "'{$f->column}' => ".($this->relatedFactory($f) ?? $f->factory()).',', 12),
             ]),
@@ -797,7 +802,7 @@ class MakeCrudCommand extends Command
                     'Illuminate\\Auth\\Access\\Response', 'Illuminate\\Foundation\\Http\\FormRequest', 'Illuminate\\Support\\Facades\\Gate',
                 ], ['class' => "Update{$e}Request", 'ability' => $updateAbility, 'rules' => $this->rules($fields, $names, true), 'prepareForValidation' => '']),
             $paths['data'] => $render('crud-data.stub', "{$ns}\\Data", [
-                "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request", ...$date,
+                "{$ns}\\Requests\\Store{$e}Request", "{$ns}\\Requests\\Update{$e}Request", ...$date, ...$enumImports,
             ], [
                 'constructorDoc' => PhpDoc::arrayParams(array_map(fn (CrudField $f): array => [$f->type, $f->property], $fields), 'list<string>'),
                 'properties' => $this->lines($fields, fn (CrudField $f) => "public {$f->type} \${$f->property},", 8),

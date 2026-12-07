@@ -27,6 +27,11 @@ final class BootstrapProviders
             return false;
         }
 
+        // Already registered: keep the file as written, comments and spreads included.
+        if (in_array($provider, $providers, true)) {
+            return true;
+        }
+
         file_put_contents($path, self::render((new Collection($providers))->merge([$provider])->unique()->sort()->values()->all()));
 
         return true;

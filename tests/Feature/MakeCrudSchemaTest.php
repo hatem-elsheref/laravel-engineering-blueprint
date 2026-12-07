@@ -49,6 +49,7 @@ it('generates enums migration and validation from schema', function (): void {
 
     $factory = file_get_contents(database_path('factories/Orders/OrderFactory.php'));
     expect($factory)->toContain("'quantity' => 1")
+        ->and($factory)->toContain('use App\\Modules\\Orders\\Enums\\OrderStatus;')
         ->and($factory)->toContain("'tags' => []");
 
     $migration = file_get_contents(glob(database_path('migrations/*_create_orders_table.php'))[0]);
@@ -71,12 +72,21 @@ it('generates enums migration and validation from schema', function (): void {
         ->and($store)->toContain("'min:2'")
         ->and($store)->toContain("'max:120'")
         ->and($store)->toContain("'unique:orders,name'")
-        ->and($update)->toContain("Rule::unique('orders', 'name')->ignore(\$this->route('order'))");
+        ->and($update)->toContain("Rule::unique('orders', 'name')->ignore(\$this->route('order'))")
+        ->and($store)->toContain('@return array<string, list<mixed>>')
+        ->and($update)->toContain('@return array<string, list<mixed>>');
+
+    // A text column is a PHP string, and the enum the DTO types is imported.
+    $data = file_get_contents(app_path('Modules/Orders/Data/OrderData.php'));
+    expect($data)->toContain('public ?string $note,')
+        ->toContain('use App\Modules\Orders\Enums\OrderStatus;')
+        ->toContain('public OrderStatus $status,');
 
     foreach ([
         app_path('Modules/Orders/Models/Order.php'),
         app_path('Modules/Orders/Enums/OrderStatus.php'),
         app_path('Modules/Orders/Requests/StoreOrderRequest.php'),
+        app_path('Modules/Orders/Data/OrderData.php'),
     ] as $file) {
         $lint = new Process([PHP_BINARY, '-l', $file]);
         $lint->run();
