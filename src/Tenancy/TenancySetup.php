@@ -64,11 +64,17 @@ class TenancySetup
 
         $routes = base_path('routes/tenant.php');
         $routesExisted = $this->files->exists($routes);
+        $provider = app_path('Providers/TenancyServiceProvider.php');
+        $providerExisted = $this->files->exists($provider);
+        $before = PublishedFiles::existing();
 
         app(Kernel::class)->call('tenancy:install');
-        // stancl's provider has no return types, which Larastan level 6 rejects; ours is the same code, typed.
-        $this->files->put(app_path('Providers/TenancyServiceProvider.php'), $this->stubs->render('tenancy-service-provider.stub', []));
-        $lines = ['ran tenancy:install', ...PublishedFiles::format()];
+        $lines = ['ran tenancy:install', ...PublishedFiles::format($before)];
+
+        if (! $providerExisted) {
+            // stancl's provider has no return types, which Larastan level 6 rejects; ours is the same code, typed.
+            $this->files->put($provider, $this->stubs->render('tenancy-service-provider.stub', []));
+        }
 
         if (! $routesExisted) {
             // Replace the package's demo "/" route, which would shadow the app's home page on central domains.

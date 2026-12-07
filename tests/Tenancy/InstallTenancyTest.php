@@ -90,6 +90,30 @@ it('formats nothing when the tenancy config already exists', function () {
     Process::assertDidntRun(fn (PendingProcess $process): bool => ($process->command[0] ?? null) === 'vendor/bin/pint');
 });
 
+it('keeps a tenancy provider and migrations that existed before tenancy:install', function () {
+    File::ensureDirectoryExists(app_path('Providers'));
+    File::put(app_path('Providers/TenancyServiceProvider.php'), "<?php\n// mine\n");
+    File::put(database_path('migrations/2019_09_15_000010_create_tenants_table.php'), "<?php\n// mine\n");
+    Process::fake();
+
+    installTenantSaas()->assertExitCode(0);
+
+    expect(file_get_contents(app_path('Providers/TenancyServiceProvider.php')))->toBe("<?php\n// mine\n")
+        ->and(file_get_contents(database_path('migrations/2019_09_15_000010_create_tenants_table.php')))->toBe("<?php\n// mine\n");
+
+    Process::assertRan(fn (PendingProcess $process): bool => $process->command === [
+        'vendor/bin/pint',
+        'config/tenancy.php',
+        'database/migrations/'.basename(glob(database_path('migrations/*_create_domains_table.php'))[0]),
+    ]);
+});
+
+it('says how to format the published files when Pint fails', function () {
+    Process::fake(['*' => Process::result(exitCode: 1)]);
+
+    installTenantSaas()->expectsOutputToContain('run vendor/bin/pint config/tenancy.php database/migrations/')->assertExitCode(0);
+});
+
 it('still accepts a tenant model written in full', function () {
     File::put(config_path('tenancy.php'), "<?php\n\nreturn [\n    'tenant_model' => \\App\\Models\\Tenant::class,\n];\n");
 
